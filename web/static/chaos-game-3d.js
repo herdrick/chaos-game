@@ -351,10 +351,12 @@ function generatePoints(debugMode, consumePoints) {
     }
   };
 
-  scope['getEquidistantPointsOnSphere'] = function(count, dimensions) {
+  scope['getApproximateEquidistantPointsOnSphere'] = function(count, dimensions) {
     const equidistantPoints = PointsOnNSphere.getEquidistantPointsOnNSphere(dimensions, count);
     return math.matrix(equidistantPoints);
   }
+  // Old name, kept so that existing shared links (which contain the user's code) still work.
+  scope['getEquidistantPointsOnSphere'] = scope['getApproximateEquidistantPointsOnSphere'];
 
   let showStuff = null;
   let firstTime = true;
