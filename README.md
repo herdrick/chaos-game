@@ -20,6 +20,10 @@ Hosted, live: [chaos-game.html](https://herdrick.github.io/chaos-game/chaos-game
 python3 -m http.server 8080
 ```
 
+## Related projects
+- [GeoGebra: Npd3kBKn](https://www.geogebra.org/m/Npd3kBKn) (especially relevant)
+- [GeoGebra resources matching "mapping"](https://www.geogebra.org/search/mapping)
+
 ## Archives
 - [archive/sierpinski_triangle/README.md](archive/sierpinski_triangle/README.md)
 - [archive/web/README.md](archive/web/README.md)
