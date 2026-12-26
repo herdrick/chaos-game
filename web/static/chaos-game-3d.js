@@ -26,6 +26,7 @@ let draggedVertexIndex = -1;
 // Store user control values
 const slidersValuesCache = new Map();
 const sliderDefaults = new Map();
+const sliderInstances = new Map(); // the noUiSlider objects currently on the page, keyed by label
 
 function getRandomVisiblePoint() {
     const x = (Math.random() - 0.5) * SPHERE_RADIUS;
@@ -134,6 +135,7 @@ function createUserControl(label, min, max, defaultValue, clearPointsWhenChanged
     step: 0.01,  // i wanted to try 0.1 but anything less granular than the value which was used when a Share link is created can cause a hard to fix problem: the value can be out of phase with multiples of the new step. We have legacy links out there that were created with step 0.01.
     ...sliderOptions  // this can contain 'step' in which case it overrides the above value of 0.01 (or whatever the user wrongly specifies)
   });
+  sliderInstances.set(label, slider.noUiSlider);
 
   const sliderDisplayPrecision = slider.noUiSlider.options.step ? Math.max(0, Math.ceil(-Math.log10(Math.abs(slider.noUiSlider.options.step)))) : 2;
 
@@ -167,21 +169,8 @@ function createUserControl(label, min, max, defaultValue, clearPointsWhenChanged
 }
 
 function resetAllSliders() {
-    for (const [label, defaultValue] of sliderDefaults.entries()) {
-        const sliderElements = document.querySelectorAll('.slider');
-        for (const sliderContainer of sliderElements) {
-            const labelElem = sliderContainer.querySelector('label');
-            if (labelElem && labelElem.textContent.startsWith(label + ':')) {
-                const divs = sliderContainer.querySelectorAll('div');
-                for (const div of divs) {
-                    if (div.noUiSlider) {
-                        div.noUiSlider.set(defaultValue);
-                        break;
-                    }
-                }
-                break;
-            }
-        }
+    for (const [label, instance] of sliderInstances.entries()) {
+        instance.set(sliderDefaults.get(label));
     }
 }
 
@@ -313,6 +302,7 @@ function generatePoints(debugMode, consumePoints) {
     const sliders = document.getElementById('sliders');
     sliders.innerHTML = '';
     slidersValuesCache.clear();
+    sliderInstances.clear();
     generateAndDraw.lastCode = nextVertexAndPointMathJSCodeString;
   }
 
