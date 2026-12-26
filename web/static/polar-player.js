@@ -4,7 +4,7 @@ import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { getSweepFrame, buildScore, findTurn } from './polar-score.js';
 import { createGrainRenderer, RENDER_DELAY } from './polar-grains.js';
 
-const LOOKAHEAD_SECONDS = 0.3; // how far ahead sound is rendered, so that a busy page doesn't cause gaps
+const LOOKAHEAD_SECONDS = 0.15; // how far ahead sound is rendered: enough for one chunk and one tick
 const TICK_MILLISECONDS = 50;
 const CHUNK_SAMPLES = 4096;
 const LIT_SECONDS = 0.1; // how long a point stays lit up after it is hit
@@ -24,7 +24,7 @@ const SLIDERS = [
 ];
 
 export function getDefaultSettings() {
-  return { lowInCenter: true, automaticVolume: true, ...Object.fromEntries(SLIDERS.map(({ key, start, toSetting = v => v }) => [key, toSetting(start)])) };
+  return { lowInCenter: true, ...Object.fromEntries(SLIDERS.map(({ key, start, toSetting = v => v }) => [key, toSetting(start)])) };
 }
 
 export function playChunk(audioContext, output, channels, startSample) {
@@ -130,16 +130,12 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
       settings[key] = value;
     }));
   }
-  const checkboxes = document.createElement('div');
-  for (const [key, text] of [['lowInCenter', 'Lowest note in the center'], ['automaticVolume', 'Automatic volume']]) {
-    const label = document.createElement('label');
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.checked = settings[key];
-    checkbox.addEventListener('change', () => { settings[key] = checkbox.checked; });
-    label.append(checkbox, ` ${text} `);
-    checkboxes.append(label);
-  }
+  const flipLabel = document.createElement('label');
+  const flip = document.createElement('input');
+  flip.type = 'checkbox';
+  flip.checked = settings.lowInCenter;
+  flip.addEventListener('change', () => { settings.lowInCenter = flip.checked; });
+  flipLabel.append(flip, ' Lowest note in the center');
   const centerHint = document.createElement('div');
   centerHint.textContent = 'Drag the orange dot in the plot to move the center of the bar. ';
   const resetCenterButton = document.createElement('button');
@@ -151,7 +147,7 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
     resetCenterButton.style.visibility = 'hidden';
   });
   centerHint.append(resetCenterButton);
-  details.append(summary, sliders, checkboxes, centerHint);
+  details.append(summary, sliders, flipLabel, centerHint);
   container.append(playButton, details);
 
   return { plotChanged: () => { scoreIsStale = true; }, updateBar };

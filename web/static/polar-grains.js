@@ -5,9 +5,7 @@
 // would be too slow for long ones, so those are added as spectra, see createSpectralAdder().
 import { findTurn } from './polar-score.js';
 
-const FIXED_AMPLITUDE = 0.07; // of each note, without automatic volume
-const AUTOMATIC_LOUDNESS = 0.2; // root mean square of all the notes together
-const LONE_NOTE_AMPLITUDE = 0.8; // with automatic volume, when notes hardly overlap
+const NOTE_AMPLITUDE = 0.07; // at a volume of 0 dB
 const LONGEST_DIRECT_NOTE = 512; // samples
 
 // Sound comes out this many samples later than the turn it belongs to, because spectra spread a little before a note starts
@@ -28,13 +26,7 @@ export function createGrainRenderer(sampleRate) {
     left.set(tails[0]);
     right.set(tails[1]);
 
-    let amplitude = FIXED_AMPLITUDE;
-    if (settings.automaticVolume) {
-      // Unrelated notes add up like noise does: with the square root of how many overlap. 0.1875 is the mean square of one note.
-      const overlap = score.count / settings.secondsPerSweep * noteSamples / sampleRate;
-      amplitude = Math.min(LONE_NOTE_AMPLITUDE, AUTOMATIC_LOUDNESS / Math.sqrt(overlap * 0.1875));
-    }
-    amplitude *= 10 ** (settings.volume / 20);
+    const amplitude = NOTE_AMPLITUDE * 10 ** (settings.volume / 20);
     const lowestFrequency = midiToFrequency(settings.lowestNote);
     const adder = noteSamples <= LONGEST_DIRECT_NOTE
       ? createDirectAdder(left, right, noteSamples)
