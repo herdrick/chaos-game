@@ -3,6 +3,7 @@ import { create, all } from 'https://cdn.jsdelivr.net/npm/mathjs@15/+esm';
 import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitControls.js';
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
+import { createPolarPlayer } from './polar-player.js';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);
@@ -14,6 +15,7 @@ let targetMeshes = [];
 let targets = [];
 let initialCameraPosition, initialCameraTarget;
 let axesHelper = null;
+let polarPlayer = null;
 
 // MathJS system variables (from 2D version)
 const SPHERE_RADIUS = 500;
@@ -97,6 +99,7 @@ function toggleScaffolding(visible) {
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
+  if (polarPlayer) polarPlayer.updateBar();
   renderer.render(scene, camera);
 }
 
@@ -605,6 +608,7 @@ function drawPoints3D(pointsPositions, pointsColors, defaultAlpha) {
     const mesh = new THREE.Points(geometry, material);
     scene.add(mesh);
   }
+  polarPlayer.plotChanged();
 }
 
 
@@ -648,6 +652,7 @@ async function generateAndDraw(clearPoints = true) {
         if (points.geometry) points.geometry.dispose();
         if (points.material) points.material.dispose();
       });
+      polarPlayer.plotChanged();
       // Also clear the canvas buffer
       renderer.clear();
     }
@@ -850,6 +855,12 @@ document.getElementById('scaffolding-toggle').addEventListener('change', (event)
 
 // Initialize everything
 initThreeJS();
+polarPlayer = createPolarPlayer({
+  scene,
+  container: document.getElementById('polar-player'),
+  getPositionArrays: () => scene.children.filter(child => child instanceof THREE.Points).map(points => points.geometry.getAttribute('position').array),
+  getTargets: () => math.matrix(targets).toArray()
+});
 loadSharedCode();
 generateAndDraw();
 updateResetButtonVisibility();
