@@ -2,11 +2,11 @@
 // See polar-score.js for when and how high each point is played, and polar-grains.js for the sound.
 import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { getSweepFrame, buildScore, findTurn } from './polar-score.js';
-import { createGrainRenderer, getMaxNoteSamples, getWantedNoteSamples } from './polar-grains.js';
+import { createGrainRenderer, RENDER_DELAY } from './polar-grains.js';
 
 const LOOKAHEAD_SECONDS = 0.3; // how far ahead sound is rendered, so that a busy page doesn't cause gaps
 const TICK_MILLISECONDS = 50;
-const CHUNK_SAMPLES = 2048;
+const CHUNK_SAMPLES = 4096;
 const REBUILD_MILLISECONDS = 250; // while points are being generated, pick up the new ones at most this often
 const LIT_SECONDS = 0.1; // how long a point stays lit up after it is hit
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -17,8 +17,8 @@ const formatMilliseconds = seconds => Number((seconds * 1000).toPrecision(2)) + 
 const SLIDERS = [
   // Logarithmic, from 2 to 1000 seconds
   { key: 'secondsPerSweep', label: 'Sweep time', min: Math.log10(2), max: 3, step: 0.01, start: Math.log10(12), toSetting: v => Math.round(10 ** v), format: v => v + ' s' },
-  // Logarithmic, from about one sample (the shortest sound there is) to 100 ms
-  { key: 'noteLength', label: 'Note length', min: Math.log10(0.00002), max: -1, step: 0.01, start: Math.log10(0.005), toSetting: v => 10 ** v, format: formatMilliseconds },
+  // Logarithmic, from about one sample (the shortest sound there is) to 1 second
+  { key: 'noteLength', label: 'Note length', min: Math.log10(0.00002), max: 0, step: 0.01, start: Math.log10(0.005), toSetting: v => 10 ** v, format: formatMilliseconds },
   { key: 'lowestNote', label: 'Lowest note', min: 24, max: 60, step: 1, start: 45, format: midiToName },
   { key: 'octaves', label: 'Octaves', min: 1, max: 7, step: 1, start: 4, format: v => v },
 ];
@@ -82,7 +82,6 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
     scoreIsStale = false;
     scoreBuiltAt = performance.now();
     bar.setScore(frame, score);
-    showNoteLengthLimit();
   }
 
   function renderAhead() {
@@ -91,7 +90,7 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
     const now = audioContext.currentTime;
     if (nextSample < now * sampleRate) nextSample = Math.ceil((now + 0.02) * sampleRate); // the page was too busy to keep up: carry on from here
     while (nextSample < (now + LOOKAHEAD_SECONDS) * sampleRate) {
-      chunks.push({ time: nextSample / sampleRate, turn: renderer.getTurn(), turnsPerSecond: 1 / settings.secondsPerSweep });
+      chunks.push({ time: (nextSample + RENDER_DELAY) / sampleRate, turn: renderer.getTurn(), turnsPerSecond: 1 / settings.secondsPerSweep });
       playChunk(audioContext, output, renderer.render(score, settings, CHUNK_SAMPLES), nextSample);
       nextSample += CHUNK_SAMPLES;
     }
@@ -133,15 +132,6 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
     bar.show(getFrame().center, (chunk.turn + (heardTime - chunk.time) * chunk.turnsPerSecond) % 1, LIT_SECONDS * chunk.turnsPerSecond);
   }
 
-  function showNoteLengthLimit() {
-    if (!score || !audioContext) return;
-    const { sampleRate } = audioContext;
-    const maxSamples = getMaxNoteSamples(score, settings);
-    limitMessage.textContent = getWantedNoteSamples(settings, sampleRate) > maxSamples
-      ? `Too many notes per second for that note length, so notes are shortened to ${formatMilliseconds(maxSamples / sampleRate)}.`
-      : '';
-  }
-
   // ---- controls ----
   const playButton = document.createElement('button');
   playButton.id = 'playPolarBtn';
@@ -149,7 +139,6 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
   playButton.title = 'Sweep a bar around the plot and play every point it hits';
   playButton.addEventListener('click', () => (timer === null ? play() : stop()));
 
-  const limitMessage = document.createElement('div');
   const details = document.createElement('details');
   const summary = document.createElement('summary');
   summary.textContent = 'Sound settings';
@@ -158,7 +147,6 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
   for (const { key, label, min, max, step, start, format, toSetting = v => v } of SLIDERS) {
     sliders.appendChild(createSlider(label, { min, max, step, start, format, toSetting }, value => {
       settings[key] = value;
-      showNoteLengthLimit();
     }));
   }
   const flipLabel = document.createElement('label');
@@ -178,7 +166,7 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
     resetCenterButton.style.visibility = 'hidden';
   });
   centerHint.append(resetCenterButton);
-  details.append(summary, sliders, limitMessage, flipLabel, centerHint);
+  details.append(summary, sliders, flipLabel, centerHint);
   container.append(playButton, details);
 
   return { plotChanged: () => { scoreIsStale = true; }, updateBar };
