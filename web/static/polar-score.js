@@ -58,7 +58,7 @@ export function buildScore(positionArrays, { center, axis, zeroDirection, quarte
       const v = x * quarterDirection[0] + y * quarterDirection[1] + z * quarterDirection[2];
       const radius = Math.hypot(u, v);
       const height = x * axis[0] + y * axis[1] + z * axis[2];
-      if (!Number.isFinite(radius) || !Number.isFinite(height)) continue;
+      if (!Number.isFinite(radius) || !Number.isFinite(height)) continue; // it isn't anywhere, so there is no time or pitch to play it at
       unsorted.turns[count] = (Math.atan2(v, u) / (2 * Math.PI) + 1) % 1;
       unsorted.radii[count] = radius;
       unsorted.heights[count] = height;
@@ -68,9 +68,7 @@ export function buildScore(positionArrays, { center, axis, zeroDirection, quarte
     }
   }
 
-  // The bar reaches all but the farthest 0.1% of points, so that a few strays can't squash everything else into the low
-  // notes. The strays are still played, at pitches beyond the usual range.
-  const radius = count ? unsorted.radii.slice(0, count).sort()[Math.floor((count - 1) * 0.999)] : 0;
+  const radius = unsorted.radii.reduce((farthest, r) => Math.max(farthest, r), 0);
 
   // Sort by turn. Packing the turn and the index into one number is much faster than sorting with a comparison function.
   const INDEX_RANGE = 2 ** 23;

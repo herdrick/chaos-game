@@ -5,8 +5,9 @@
 // would be too slow for long ones, so those are added as spectra, see createSpectralAdder().
 import { findTurn } from './polar-score.js';
 
-const LOUDNESS = 0.2; // root mean square, when notes overlap
-const MAX_NOTE_AMPLITUDE = 0.8;
+const FIXED_AMPLITUDE = 0.07; // of each note, without automatic volume
+const AUTOMATIC_LOUDNESS = 0.2; // root mean square of all the notes together
+const LONE_NOTE_AMPLITUDE = 0.8; // with automatic volume, when notes hardly overlap
 const LONGEST_DIRECT_NOTE = 512; // samples
 
 // Sound comes out this many samples later than the turn it belongs to, because spectra spread a little before a note starts
@@ -27,9 +28,13 @@ export function createGrainRenderer(sampleRate) {
     left.set(tails[0]);
     right.set(tails[1]);
 
-    // Unrelated notes add up like noise does: with the square root of how many overlap. 0.1875 is the mean square of one note.
-    const overlap = score.count / settings.secondsPerSweep * noteSamples / sampleRate;
-    const amplitude = Math.min(MAX_NOTE_AMPLITUDE, LOUDNESS / Math.sqrt(overlap * 0.1875 || 1));
+    let amplitude = FIXED_AMPLITUDE;
+    if (settings.automaticVolume) {
+      // Unrelated notes add up like noise does: with the square root of how many overlap. 0.1875 is the mean square of one note.
+      const overlap = score.count / settings.secondsPerSweep * noteSamples / sampleRate;
+      amplitude = Math.min(LONE_NOTE_AMPLITUDE, AUTOMATIC_LOUDNESS / Math.sqrt(overlap * 0.1875));
+    }
+    amplitude *= 10 ** (settings.volume / 20);
     const lowestFrequency = midiToFrequency(settings.lowestNote);
     const adder = noteSamples <= LONGEST_DIRECT_NOTE
       ? createDirectAdder(left, right, noteSamples)
@@ -45,8 +50,7 @@ export function createGrainRenderer(sampleRate) {
         const start = Math.min(chunkSamples - 1, Math.round(samplesDone + (score.turns[i] - turn) * samplesPerTurn));
         const distance = settings.lowInCenter ? score.distances[i] : 1 - score.distances[i];
         const frequency = lowestFrequency * 2 ** (distance * settings.octaves);
-        if (frequency >= sampleRate / 2) continue; // can't be represented, let alone heard
-        const pan = (score.heights[i] * 0.8 + 1) * Math.PI / 4;
+        const pan = (score.heights[i] + 1) * Math.PI / 4;
         adder.add(RENDER_DELAY + start, 2 * Math.PI * frequency / sampleRate, amplitude * Math.SQRT2 * Math.cos(pan), amplitude * Math.SQRT2 * Math.sin(pan));
       }
       if (endTurn === 1) {

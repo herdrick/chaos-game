@@ -7,7 +7,6 @@ import { createGrainRenderer, RENDER_DELAY } from './polar-grains.js';
 const LOOKAHEAD_SECONDS = 0.3; // how far ahead sound is rendered, so that a busy page doesn't cause gaps
 const TICK_MILLISECONDS = 50;
 const CHUNK_SAMPLES = 4096;
-const REBUILD_MILLISECONDS = 250; // while points are being generated, pick up the new ones at most this often
 const LIT_SECONDS = 0.1; // how long a point stays lit up after it is hit
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
@@ -15,31 +14,17 @@ const midiToName = midi => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
 const formatMilliseconds = seconds => Number((seconds * 1000).toPrecision(2)) + ' ms';
 
 const SLIDERS = [
-  // Logarithmic, from 2 to 1000 seconds
-  { key: 'secondsPerSweep', label: 'Sweep time', min: Math.log10(2), max: 3, step: 0.01, start: Math.log10(12), toSetting: v => Math.round(10 ** v), format: v => v + ' s' },
+  // Logarithmic, from 0.1 to 1000 seconds
+  { key: 'secondsPerSweep', label: 'Sweep time', min: -1, max: 3, step: 0.01, start: Math.log10(12), toSetting: v => Number((10 ** v).toPrecision(2)), format: v => v + ' s' },
   // Logarithmic, from about one sample (the shortest sound there is) to 1 second
   { key: 'noteLength', label: 'Note length', min: Math.log10(0.00002), max: 0, step: 0.01, start: Math.log10(0.005), toSetting: v => 10 ** v, format: formatMilliseconds },
-  { key: 'lowestNote', label: 'Lowest note', min: 24, max: 60, step: 1, start: 45, format: midiToName },
-  { key: 'octaves', label: 'Octaves', min: 1, max: 7, step: 1, start: 4, format: v => v },
+  { key: 'lowestNote', label: 'Lowest note', min: 12, max: 108, step: 1, start: 45, format: midiToName },
+  { key: 'octaves', label: 'Octaves', min: 1, max: 10, step: 1, start: 4, format: v => v },
+  { key: 'volume', label: 'Volume', min: -40, max: 40, step: 1, start: 0, format: v => v + ' dB' },
 ];
 
 export function getDefaultSettings() {
-  return { lowInCenter: true, ...Object.fromEntries(SLIDERS.map(({ key, start, toSetting = v => v }) => [key, toSetting(start)])) };
-}
-
-// Rounds off peaks instead of using a compressor, because a compressor turns everything else down after each loud moment.
-// The filter takes out the constant offset that very short notes add up to.
-export function createOutput(audioContext) {
-  const output = audioContext.createGain();
-  const filter = audioContext.createBiquadFilter();
-  filter.type = 'highpass';
-  filter.frequency.value = 20;
-  const limiter = audioContext.createWaveShaper();
-  const RANGE = 4;
-  output.gain.value = 1 / RANGE; // the curve's input only goes from -1 to 1
-  limiter.curve = Float32Array.from({ length: 4097 }, (_, i) => Math.tanh((i / 2048 - 1) * RANGE));
-  output.connect(filter).connect(limiter).connect(audioContext.destination);
-  return output;
+  return { lowInCenter: true, automaticVolume: true, ...Object.fromEntries(SLIDERS.map(({ key, start, toSetting = v => v }) => [key, toSetting(start)])) };
 }
 
 export function playChunk(audioContext, output, channels, startSample) {
@@ -59,7 +44,6 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
   let renderer = null;
   let score = null;
   let scoreIsStale = true;
-  let scoreBuiltAt = -Infinity;
   let nextSample = 0;
   let chunks = []; // { time, turn, turnsPerSecond } of recent chunks, so that the bar can follow what is being heard
   let movedCenter = null; // where the user dragged the center of the bar to, if they did
@@ -76,11 +60,10 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
   }
 
   function rebuildScoreIfNeeded() {
-    if (!scoreIsStale || performance.now() - scoreBuiltAt < REBUILD_MILLISECONDS) return;
+    if (!scoreIsStale) return;
     const frame = getFrame();
     score = buildScore(getPositionArrays(), frame);
     scoreIsStale = false;
-    scoreBuiltAt = performance.now();
     bar.setScore(frame, score);
   }
 
@@ -100,9 +83,9 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
   function play() {
     audioContext ??= new AudioContext();
     audioContext.resume();
-    output = createOutput(audioContext);
+    output = audioContext.createGain();
+    output.connect(audioContext.destination);
     renderer = createGrainRenderer(audioContext.sampleRate);
-    scoreBuiltAt = -Infinity;
     nextSample = Math.ceil((audioContext.currentTime + 0.1) * audioContext.sampleRate);
     chunks = [];
     timer = setInterval(renderAhead, TICK_MILLISECONDS);
@@ -113,9 +96,7 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
   function stop() {
     clearInterval(timer);
     timer = null;
-    const oldOutput = output;
-    oldOutput.gain.setTargetAtTime(0, audioContext.currentTime, 0.03);
-    setTimeout(() => oldOutput.disconnect(), 300);
+    output.disconnect();
     bar.hide();
     playButton.textContent = '▶ Play as sound';
   }
@@ -149,12 +130,16 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
       settings[key] = value;
     }));
   }
-  const flipLabel = document.createElement('label');
-  const flip = document.createElement('input');
-  flip.type = 'checkbox';
-  flip.checked = settings.lowInCenter;
-  flip.addEventListener('change', () => { settings.lowInCenter = flip.checked; });
-  flipLabel.append(flip, ' Lowest note in the center');
+  const checkboxes = document.createElement('div');
+  for (const [key, text] of [['lowInCenter', 'Lowest note in the center'], ['automaticVolume', 'Automatic volume']]) {
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = settings[key];
+    checkbox.addEventListener('change', () => { settings[key] = checkbox.checked; });
+    label.append(checkbox, ` ${text} `);
+    checkboxes.append(label);
+  }
   const centerHint = document.createElement('div');
   centerHint.textContent = 'Drag the orange dot in the plot to move the center of the bar. ';
   const resetCenterButton = document.createElement('button');
@@ -166,7 +151,7 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
     resetCenterButton.style.visibility = 'hidden';
   });
   centerHint.append(resetCenterButton);
-  details.append(summary, sliders, flipLabel, centerHint);
+  details.append(summary, sliders, checkboxes, centerHint);
   container.append(playButton, details);
 
   return { plotChanged: () => { scoreIsStale = true; }, updateBar };
