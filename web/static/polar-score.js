@@ -41,7 +41,7 @@ export function getSweepFrame(targets) {
 }
 
 // positionArrays: flat [x, y, z, x, y, z, ...] arrays.
-// Returns the size of the bar, the median distance from the axis and, for every point in the order that the bar hits them:
+// Returns the size of the bar, the distance from the axis that 95% of points are within and, for every point in the order that the bar hits them:
 //   turns:     when it is hit, from 0 to 1 sweep
 //   distances: from the axis
 //   heights:   along the axis, from -1 to 1
@@ -70,7 +70,7 @@ export function buildScore(positionArrays, { center, axis, zeroDirection, quarte
 
   const sortedRadii = unsorted.radii.slice(0, count).sort();
   const radius = count ? sortedRadii[count - 1] : 0;
-  const medianDistance = count ? sortedRadii[count >> 1] : 0;
+  const distanceOf95Percent = count ? sortedRadii[Math.floor((count - 1) * 0.95)] : 0;
 
   // Sort by turn. Packing the turn and the index into one number is much faster than sorting with a comparison function.
   const INDEX_RANGE = 2 ** 23;
@@ -78,7 +78,7 @@ export function buildScore(positionArrays, { center, axis, zeroDirection, quarte
   for (let i = 0; i < count; i++) keys[i] = Math.floor(unsorted.turns[i] * 2 ** 30) * INDEX_RANGE + i;
   keys.sort();
 
-  const score = { count, radius, medianDistance, halfHeight, turns: new Float64Array(count), distances: new Float32Array(count), heights: new Float32Array(count), positions: new Float32Array(count * 3) };
+  const score = { count, radius, distanceOf95Percent, halfHeight, turns: new Float64Array(count), distances: new Float32Array(count), heights: new Float32Array(count), positions: new Float32Array(count * 3) };
   for (let i = 0; i < count; i++) {
     const from = keys[i] % INDEX_RANGE;
     score.turns[i] = unsorted.turns[from];

@@ -7,7 +7,6 @@ import { createGrainRenderer, RENDER_DELAY } from './polar-grains.js';
 const LOOKAHEAD_SECONDS = 0.15; // how far ahead sound is rendered: enough for one chunk and one tick
 const TICK_MILLISECONDS = 50;
 const CHUNK_SAMPLES = 4096;
-const MEDIANS_TO_FIT = 2; // by default the range of octaves ends at this many times the median distance
 const LIT_SECONDS = 0.1; // how long a point stays lit up after it is hit
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
@@ -72,10 +71,11 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
     fitToPlot();
   }
 
-  // Follows the plot until the user picks a distance. The median is used because a few far points hardly change it.
+  // Until the user picks a distance, the range of octaves covers 95% of the points. That way it follows the plot closely,
+  // but strays don't stretch it unless there are a lot of them.
   function fitToPlot() {
-    if (isFitDistancePicked || score.medianDistance === 0) return;
-    const middle = Math.log10(score.medianDistance * MEDIANS_TO_FIT);
+    if (isFitDistancePicked || score.distanceOf95Percent === 0) return;
+    const middle = Math.log10(score.distanceOf95Percent);
     sliders.fitDistance.updateOptions({ range: { min: middle - 1.3, max: middle + 1.3 }, start: middle }); // 1/20 to 20 times
   }
 
