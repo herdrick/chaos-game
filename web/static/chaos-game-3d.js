@@ -309,14 +309,23 @@ function generatePoints(debugMode, consumePoints) {
 
   const nextVertexAndPointMathJSCodeString = document.getElementById("nextVertexAndPointMathJSCode").value;
 
-  if (!generateAndDraw.regenerateTimeout && nextVertexAndPointMathJSCodeString !== generateAndDraw.lastCode) {
-    const sliders = document.getElementById('sliders');
-    sliders.innerHTML = '';
+  const initializationMathJSCodeString = document.getElementById("initializationMathJSCode").value;
+
+  // Rebuild the sliders if either code pane was edited, but not when a slider triggered this generation
+  const initCodeChanged = initializationMathJSCodeString !== generateAndDraw.lastInitCode;
+  const mainCodeChanged = nextVertexAndPointMathJSCodeString !== generateAndDraw.lastCode;
+  if (!generateAndDraw.regenerateTimeout && (initCodeChanged || mainCodeChanged)) {
+    // Values from a Share link belong to the init code they came with, so they must not override edited init code
+    if (initCodeChanged && generateAndDraw.lastInitCode !== undefined) {
+      window.sharedSliderValues = undefined;
+    }
+    document.getElementById('sliders').innerHTML = '';
     slidersValuesCache.clear();
+    updateResetButtonVisibility();
+    generateAndDraw.lastInitCode = initializationMathJSCodeString;
     generateAndDraw.lastCode = nextVertexAndPointMathJSCodeString;
   }
 
-  const initializationMathJSCodeString = document.getElementById("initializationMathJSCode").value;
   const initializationMathJSCodeLines = initializationMathJSCodeString.split('\n');
   const initializationCompiledExpressions = debugMode ? null : (() => { try { return math.compile(initializationMathJSCodeString); } catch (error) { handleMathJSExpressionsError(error); } })()
 
@@ -770,13 +779,20 @@ function loadSharedCode() {
   }
 }
 
+// Generate because the user clicked a button. Drops any pending or running slider-triggered generation, which would otherwise make generatePoints() ignore code edits.
+function generateFromButton(clearPoints) {
+  clearTimeout(generateAndDraw.regenerateTimeout);
+  generateAndDraw.regenerateTimeout = null;
+  generateAndDraw(clearPoints);
+}
+
 // Event listeners
 document.getElementById('generateBtn').addEventListener('click', function() {
-  generateAndDraw(true);
+  generateFromButton(true);
 });
 
 document.getElementById('generateAddBtn').addEventListener('click', function() {
-  generateAndDraw(false);
+  generateFromButton(false);
 });
 
 document.getElementById('resetSlidersBtn').addEventListener('click', function() {
