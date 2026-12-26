@@ -99,7 +99,7 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
   <div class="codeBlock">
     Advanced example - Avoid previous target:
     <pre class="codeExample">
-# Replace everything in the "Initialization code" pane with this chunk.
+# IMPORTANT! Put these lines in the "Initialization code" pane.
 currentPoint = [100, 100, 100]  # arbitrary starting point
 targetsCount = createSlider("Targets", 1, 16, 4, {step: 1, display: "inline"})
 pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
@@ -107,7 +107,7 @@ opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "
 previousTarget = -1  # start with a non-existing target
 howFar = createSlider("How far to go toward the target", -2, 1.4, 0.5)
 
-# Replace everything in the "Code to calculate the next point" pane with the rest of the code.
+# Put the rest of the code in the main pane
 
 # Get all possible indices except the target we used in the last iteration
 possibleTargetIndices = math.range(1, targetPointsLength+1)
@@ -123,7 +123,7 @@ previousTarget = nextTargetIndex</pre>
   <div class="codeBlock">
     Advanced example - The Corcoran Attractor:
     <pre class="codeExample">
-# Replace everything in the "Initialization code" pane with this chunk.
+# Put this chunk in the "Initialization code" pane.
 currentPoint = [100, 100, 100]  # arbitrary starting point
 targetsCount = createSlider("Targets", 1, 16, 6, {step: 1, display: "inline"})
 pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
@@ -132,7 +132,7 @@ phaseOffset = createSlider("Phase offset", 0, 2*math.pi, 5/2)
 amplitude = createSlider("Amplitude", -3/2, 4, 1/2, {display: "inline"})
 bias = createSlider("Bias", -1, 7/4, 1/2, {display: "inline"})
 
-# Replace everything in the "Code to calculate the next point" pane with the rest of the code.
+# Put the rest of the code in the main pane
 nextTargetIndex = math.randomInt(1, targetPointsLength+1)
 nextTarget = targetPoints[nextTargetIndex, :]
 displacementFactors = math.matrix([math.sin(nextTarget[2] + phaseOffset) * amplitude + bias,   math.sin(nextTarget[1] + phaseOffset) * amplitude + bias, math.sin(nextTarget[3] + phaseOffset) * amplitude + bias])
