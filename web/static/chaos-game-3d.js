@@ -615,6 +615,10 @@ function toggleProgressIndicator(show) {
 }
 
 async function generateAndDraw(clearPoints = true) {
+  // Yield before touching anything. There must be no await between here and generatePoints(), which is what cancels
+  // the previous generation: otherwise that generation could draw more of its points after we've cleared them. See #114.
+  await new Promise(resolve => setTimeout(resolve, 5));
+
   const generationId = currentGenerationId + 1;
   const debugMode = document.getElementById('debugMode').checked;
 
@@ -647,8 +651,6 @@ async function generateAndDraw(clearPoints = true) {
       // Also clear the canvas buffer
       renderer.clear();
     }
-
-    await new Promise(resolve => setTimeout(resolve, 5));
 
     toggleProgressIndicator(true);
 

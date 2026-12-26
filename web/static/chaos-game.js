@@ -635,6 +635,10 @@ function toggleProgressIndicator(show) {
 }
 
 async function generateAndDraw(clearPoints = true) {
+  // Yield before touching anything. There must be no await between here and generatePoints(), which is what cancels
+  // the previous generation: otherwise that generation could draw more of its points after we've cleared them. See #114.
+  await new Promise(resolve => setTimeout(resolve, 5));
+
   const generationId = currentGenerationId + 1;
   const vertices = parseInt(document.getElementById('vertices').value, 10);
   const steps = parseInt(document.getElementById('steps').value, 10);
@@ -673,8 +677,6 @@ async function generateAndDraw(clearPoints = true) {
       // restore the transform
       ctx.restore();
     }
-
-    await new Promise(resolve => setTimeout(resolve, 5));
 
     toggleProgressIndicator(true);
     try {
