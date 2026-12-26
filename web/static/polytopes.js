@@ -119,21 +119,14 @@ export function regularPolytopeVertices(n, V) {
       V.push([sx, sy, sz]);
     }
 
-    // (0, ±1/φ, ±φ) and permutations with signs on nonzeros
-    const base = [0, inv, phi];
-    const seen = new Set();
-    const permute = ([x, y, z]) => ([
-      [x, y, z], [x, z, y],
-      [y, x, z], [y, z, x],
-      [z, x, y], [z, y, x],
-    ]);
-    for (const [a, b, c] of permute(base)) {
-      for (const sb of [1, -1]) for (const sc of [1, -1]) {
-        const v = [a, sb * b, sc * c];
-        const key = v.map(t => t.toFixed(8)).join(",");
-        if (!seen.has(key)) { seen.add(key); V.push(v); }
-      }
+    // (0, ±1/φ, ±φ) and its cyclic permutations only; the other three orderings
+    // belong to a differently oriented dodecahedron
+    for (const sInv of [1, -1]) for (const sPhi of [1, -1]) {
+      V.push([0, sInv * inv, sPhi * phi]);
+      V.push([sInv * inv, sPhi * phi, 0]);
+      V.push([sPhi * phi, 0, sInv * inv]);
     }
+
     return V;
   }
 
