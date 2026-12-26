@@ -1,74 +1,53 @@
-// The polar player piano: swings a tracker bar around the plot and plays the points it passes over.
-// See polar-score.js for how points become notes.
+// The polar player piano: swings a tracker bar around the plot and plays every point that it hits.
+// See polar-score.js for when and how high each point is played, and polar-grains.js for the sound.
 import * as THREE from '../lib/three/0.172.0/three.module.js';
-import { getSweepFrame, buildScore, STEPS_PER_SWEEP } from './polar-score.js';
+import { getSweepFrame, buildScore, findTurn } from './polar-score.js';
+import { createGrainRenderer, getNoteSamples } from './polar-grains.js';
 
-const LOOKAHEAD_SECONDS = 0.3; // how far ahead notes are handed to the audio system, so that a busy page doesn't cause gaps
+const LOOKAHEAD_SECONDS = 0.3; // how far ahead sound is rendered, so that a busy page doesn't cause gaps
 const TICK_MILLISECONDS = 50;
-const REBUILD_MILLISECONDS = 250; // while points are being generated, listen to the new ones at most this often
-const MAX_NOTES_PER_STEP = 12;
-const MARKER_SECONDS = 0.4;
+const CHUNK_SAMPLES = 2048;
+const REBUILD_MILLISECONDS = 250; // while points are being generated, pick up the new ones at most this often
+const LIT_SECONDS = 0.1; // how long a point stays lit up after it is hit
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
 const midiToName = midi => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
-const midiToFrequency = midi => 440 * 2 ** ((midi - 69) / 12);
+const formatMilliseconds = seconds => Number((seconds * 1000).toPrecision(2)) + ' ms';
 
 const SLIDERS = [
   { key: 'secondsPerSweep', label: 'Sweep time', min: 2, max: 60, step: 1, start: 12, format: v => v + ' s' },
-  { key: 'noteLength', label: 'Note length', min: 0.1, max: 3, step: 0.1, start: 0.8, format: v => v.toFixed(1) + ' s' },
+  // Logarithmic, from about one sample (the shortest sound there is) to 100 ms
+  { key: 'noteLength', label: 'Note length', min: Math.log10(0.00002), max: -1, step: 0.01, start: Math.log10(0.005), toSetting: v => 10 ** v, format: formatMilliseconds },
   { key: 'lowestNote', label: 'Lowest note', min: 24, max: 60, step: 1, start: 45, format: midiToName },
-  { key: 'octaves', label: 'Octaves', min: 1, max: 6, step: 1, start: 4, format: v => v },
-  { key: 'threshold', label: 'Threshold', min: 0, max: 99, step: 1, start: 85, format: v => v + '%' },
+  { key: 'octaves', label: 'Octaves', min: 1, max: 7, step: 1, start: 4, format: v => v },
 ];
 
 export function getDefaultSettings() {
-  return { lowInCenter: true, ...Object.fromEntries(SLIDERS.map(({ key, start }) => [key, start])) };
+  return { lowInCenter: true, ...Object.fromEntries(SLIDERS.map(({ key, start, toSetting = v => v }) => [key, toSetting(start)])) };
 }
 
-// The notes of one step that make it over the threshold, strongest first
-export function getAudibleNotes(score, step, settings) {
-  return score.steps[step].filter(note => note.rank < 1 - settings.threshold / 100).slice(0, MAX_NOTES_PER_STEP);
-}
-
-// Everything goes through a compressor, so that dense chords don't distort
+// Rounds off peaks instead of using a compressor, because a compressor turns everything else down after each loud moment.
+// The filter takes out the constant offset that very short notes add up to.
 export function createOutput(audioContext) {
   const output = audioContext.createGain();
-  output.gain.value = 1;
-  const compressor = audioContext.createDynamicsCompressor();
-  output.connect(compressor).connect(audioContext.destination);
+  const filter = audioContext.createBiquadFilter();
+  filter.type = 'highpass';
+  filter.frequency.value = 20;
+  const limiter = audioContext.createWaveShaper();
+  const RANGE = 4;
+  output.gain.value = 1 / RANGE; // the curve's input only goes from -1 to 1
+  limiter.curve = Float32Array.from({ length: 4097 }, (_, i) => Math.tanh((i / 2048 - 1) * RANGE));
+  output.connect(filter).connect(limiter).connect(audioContext.destination);
   return output;
 }
 
-const waves = new WeakMap();
-function getWave(audioContext) {
-  if (!waves.has(audioContext)) {
-    const harmonics = new Float32Array([0, 1, 0.45, 0.2, 0.12, 0.05]);
-    waves.set(audioContext, audioContext.createPeriodicWave(new Float32Array(harmonics.length), harmonics));
-  }
-  return waves.get(audioContext);
-}
-
-export function playNote(audioContext, output, note, time, settings) {
-  const semitone = settings.lowInCenter ? note.semitone : settings.octaves * 12 - note.semitone;
-  const frequency = midiToFrequency(settings.lowestNote + semitone);
-
-  const oscillator = audioContext.createOscillator();
-  oscillator.setPeriodicWave(getWave(audioContext));
-  oscillator.frequency.value = frequency;
-
-  // Struck like a piano string: a quick attack, then a fade. High notes sound louder than low ones, so turn them down.
-  const loudness = 0.25 * note.strength * Math.min(1.5, (220 / frequency) ** 0.4);
-  const envelope = audioContext.createGain();
-  envelope.gain.setValueAtTime(0, time);
-  envelope.gain.linearRampToValueAtTime(loudness, time + 0.005);
-  envelope.gain.setTargetAtTime(0, time + 0.005, settings.noteLength / 5);
-
-  const panner = audioContext.createStereoPanner();
-  panner.pan.value = Math.max(-1, Math.min(1, note.height)) * 0.8;
-
-  oscillator.connect(envelope).connect(panner).connect(output);
-  oscillator.start(time);
-  oscillator.stop(time + 0.005 + settings.noteLength * 1.4);
+export function playChunk(audioContext, output, channels, startSample) {
+  const buffer = audioContext.createBuffer(2, channels[0].length, audioContext.sampleRate);
+  channels.forEach((samples, i) => buffer.copyToChannel(samples, i));
+  const source = audioContext.createBufferSource();
+  source.buffer = buffer;
+  source.connect(output);
+  source.start(startSample / audioContext.sampleRate);
 }
 
 export function createPolarPlayer({ scene, container, getPositionArrays, getTargets }) {
@@ -76,48 +55,48 @@ export function createPolarPlayer({ scene, container, getPositionArrays, getTarg
   let audioContext = null;
   let output = null;
   let timer = null; // set while playing
+  let renderer = null;
   let frame = null;
   let score = null;
   let scoreIsStale = true;
   let scoreBuiltAt = -Infinity;
-  let nextStep = 0;
-  let nextStepTime = 0;
-  let scheduledSteps = []; // { step, time, notes }, so that the bar can follow what is being heard
+  let nextSample = 0;
+  let chunks = []; // { time, turn, turnsPerSecond } of recent chunks, so that the bar can follow what is being heard
   const bar = createBar(scene);
 
   function rebuildScoreIfNeeded() {
     if (!scoreIsStale || performance.now() - scoreBuiltAt < REBUILD_MILLISECONDS) return;
     frame = getSweepFrame(getTargets());
-    score = buildScore(getPositionArrays(), frame, settings.octaves);
+    score = buildScore(getPositionArrays(), frame);
     scoreIsStale = false;
     scoreBuiltAt = performance.now();
+    bar.setScore(frame, score);
+    showNoteLengthLimit();
   }
 
-  function scheduleNotes() {
+  function renderAhead() {
     rebuildScoreIfNeeded();
+    const sampleRate = audioContext.sampleRate;
     const now = audioContext.currentTime;
-    if (nextStepTime < now) nextStepTime = now + 0.02; // the page was too busy to keep up: carry on from here
-    while (nextStepTime < now + LOOKAHEAD_SECONDS) {
-      const step = nextStep % STEPS_PER_SWEEP;
-      const notes = getAudibleNotes(score, step, settings);
-      notes.forEach(note => playNote(audioContext, output, note, nextStepTime, settings));
-      scheduledSteps.push({ step: nextStep, time: nextStepTime, notes });
-      nextStep++;
-      nextStepTime += settings.secondsPerSweep / STEPS_PER_SWEEP;
+    if (nextSample < now * sampleRate) nextSample = Math.ceil((now + 0.02) * sampleRate); // the page was too busy to keep up: carry on from here
+    while (nextSample < (now + LOOKAHEAD_SECONDS) * sampleRate) {
+      chunks.push({ time: nextSample / sampleRate, turn: renderer.getTurn(), turnsPerSecond: 1 / settings.secondsPerSweep });
+      playChunk(audioContext, output, renderer.render(score, settings, CHUNK_SAMPLES), nextSample);
+      nextSample += CHUNK_SAMPLES;
     }
-    scheduledSteps = scheduledSteps.filter(({ time }) => time > now - MARKER_SECONDS - 1);
+    chunks = chunks.filter(({ time }) => time > now - 1);
   }
 
   function play() {
     audioContext ??= new AudioContext();
     audioContext.resume();
     output = createOutput(audioContext);
+    renderer = createGrainRenderer(audioContext.sampleRate);
     scoreBuiltAt = -Infinity;
-    nextStep = 0;
-    nextStepTime = audioContext.currentTime + 0.1;
-    scheduledSteps = [];
-    timer = setInterval(scheduleNotes, TICK_MILLISECONDS);
-    scheduleNotes();
+    nextSample = Math.ceil((audioContext.currentTime + 0.1) * audioContext.sampleRate);
+    chunks = [];
+    timer = setInterval(renderAhead, TICK_MILLISECONDS);
+    renderAhead();
     playButton.textContent = '■ Stop sound';
   }
 
@@ -135,32 +114,35 @@ export function createPolarPlayer({ scene, container, getPositionArrays, getTarg
   function updateBar() {
     if (timer === null) return;
     const heardTime = audioContext.currentTime - (audioContext.outputLatency || 0);
-    const current = scheduledSteps.findLast(({ time }) => time <= heardTime);
-    if (!current) return;
-    const next = scheduledSteps[scheduledSteps.indexOf(current) + 1];
-    const progress = next ? (heardTime - current.time) / (next.time - current.time) : 0;
-    const recentNotes = scheduledSteps
-      .filter(({ time }) => time <= heardTime && time > heardTime - MARKER_SECONDS)
-      .flatMap(({ step, time, notes }) => notes.map(note => ({ ...note, step, fade: 1 - (heardTime - time) / MARKER_SECONDS })));
-    bar.show(frame, score, current.step + progress, recentNotes, settings.octaves);
+    const chunk = chunks.findLast(({ time }) => time <= heardTime);
+    if (!chunk) return;
+    bar.show((chunk.turn + (heardTime - chunk.time) * chunk.turnsPerSecond) % 1, LIT_SECONDS * chunk.turnsPerSecond);
+  }
+
+  function showNoteLengthLimit() {
+    if (!score || !audioContext) return;
+    const possible = getNoteSamples(score, settings, audioContext.sampleRate) / audioContext.sampleRate;
+    const isLimited = possible < settings.noteLength * 0.9;
+    limitMessage.textContent = isLimited ? `With this many points per second, notes are kept to ${formatMilliseconds(possible)} so that the sound keeps up.` : '';
   }
 
   // ---- controls ----
   const playButton = document.createElement('button');
   playButton.id = 'playPolarBtn';
   playButton.textContent = '▶ Play as sound';
-  playButton.title = 'Sweep a bar around the plot and play the points it passes over';
+  playButton.title = 'Sweep a bar around the plot and play every point it hits';
   playButton.addEventListener('click', () => (timer === null ? play() : stop()));
 
+  const limitMessage = document.createElement('div');
   const details = document.createElement('details');
   const summary = document.createElement('summary');
   summary.textContent = 'Sound settings';
   const sliders = document.createElement('div');
   sliders.className = 'polar-player-sliders';
-  for (const { key, label, min, max, step, start, format } of SLIDERS) {
-    sliders.appendChild(createSlider(label, { min, max, step, start, format }, value => {
+  for (const { key, label, min, max, step, start, format, toSetting = v => v } of SLIDERS) {
+    sliders.appendChild(createSlider(label, { min, max, step, start, format, toSetting }, value => {
       settings[key] = value;
-      if (key === 'octaves') scoreIsStale = true;
+      showNoteLengthLimit();
     }));
   }
   const flipLabel = document.createElement('label');
@@ -169,14 +151,14 @@ export function createPolarPlayer({ scene, container, getPositionArrays, getTarg
   flip.checked = settings.lowInCenter;
   flip.addEventListener('change', () => { settings.lowInCenter = flip.checked; });
   flipLabel.append(flip, ' Lowest note in the center');
-  details.append(summary, sliders, flipLabel);
+  details.append(summary, sliders, limitMessage, flipLabel);
   container.append(playButton, details);
 
   return { plotChanged: () => { scoreIsStale = true; }, updateBar };
 }
 
 // These are separate from the createSlider() that MathJS code uses, because those generate all the points again when moved
-function createSlider(label, { min, max, step, start, format }, onChange) {
+function createSlider(label, { min, max, step, start, format, toSetting }, onChange) {
   const container = document.createElement('div');
   container.className = 'slider';
   const labelContainer = document.createElement('div');
@@ -192,17 +174,16 @@ function createSlider(label, { min, max, step, start, format }, onChange) {
   noUiSlider.create(slider, { start, connect: true, range: { min, max }, step });
   slider.querySelector('.noUi-handle').setAttribute('aria-label', label);
   slider.noUiSlider.on('update', values => {
-    const value = parseFloat(values[0]);
+    const value = toSetting(parseFloat(values[0]));
     valueDisplay.textContent = format(value);
     onChange(value);
   });
   return container;
 }
 
-// The bar as seen in the plot, with a marker on it for each note that is sounding
+// The bar as seen in the plot. Points light up when it hits them.
 function createBar(scene) {
-  const MAX_MARKERS = 200;
-  const group = new THREE.Group(); // in a group, so that clearing the plot's points leaves the markers alone
+  const group = new THREE.Group(); // in a group, so that clearing the plot's points leaves the lit points alone
   group.visible = false;
 
   // The half-plane, one unit wide and from -1 to 1 high. It is stretched to fit the plot.
@@ -216,29 +197,25 @@ function createBar(scene) {
   door.add(plane, outline);
   door.matrixAutoUpdate = false;
 
-  const markerGeometry = new THREE.BufferGeometry();
-  markerGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_MARKERS * 3), 3));
-  markerGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_MARKERS * 4), 4));
-  const markers = new THREE.Points(markerGeometry, new THREE.PointsMaterial({
-    size: 11, sizeAttenuation: false, vertexColors: true, transparent: true, depthTest: false
-  }));
-  markers.frustumCulled = false;
-  markers.renderOrder = 1; // on top of the bar
+  const lit = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, color: 0xff3010, depthTest: false }));
+  lit.frustumCulled = false;
 
-  group.add(door, markers);
+  group.add(door, lit);
   scene.add(group);
 
-  function show(frame, score, step, notes, octaves) {
-    const center = new THREE.Vector3(...frame.center);
-    const axis = new THREE.Vector3(...frame.axis);
-    const zero = new THREE.Vector3(...frame.zeroDirection);
-    const quarter = new THREE.Vector3(...frame.quarterDirection);
-    const directionAt = s => {
-      const angle = s / STEPS_PER_SWEEP * 2 * Math.PI;
-      return zero.clone().multiplyScalar(Math.cos(angle)).addScaledVector(quarter, Math.sin(angle));
-    };
+  let score, center, axis, zero, quarter;
 
-    const direction = directionAt(step);
+  function setScore(frame, newScore) {
+    score = newScore;
+    [center, axis, zero, quarter] = [frame.center, frame.axis, frame.zeroDirection, frame.quarterDirection].map(v => new THREE.Vector3(...v));
+    lit.geometry.dispose();
+    lit.geometry = new THREE.BufferGeometry();
+    lit.geometry.setAttribute('position', new THREE.BufferAttribute(score.positions, 3));
+  }
+
+  function show(turn, litTurns) {
+    const angle = turn * 2 * Math.PI;
+    const direction = zero.clone().multiplyScalar(Math.cos(angle)).addScaledVector(quarter, Math.sin(angle));
     // Never quite zero, because a flat plot still needs a bar that can be seen
     const halfHeight = Math.max(score.halfHeight, score.radius * 0.05);
     door.matrix.makeBasis(
@@ -248,19 +225,11 @@ function createBar(scene) {
     ).setPosition(center);
     door.matrixWorldNeedsUpdate = true;
 
-    const shown = notes.slice(-MAX_MARKERS);
-    shown.forEach((note, i) => {
-      const position = center.clone()
-        .addScaledVector(directionAt(note.step), note.semitone / (octaves * 12) * score.radius)
-        .addScaledVector(axis, note.height * score.halfHeight);
-      markerGeometry.attributes.position.setXYZ(i, position.x, position.y, position.z);
-      markerGeometry.attributes.color.setXYZW(i, 1, 0.3, 0.1, note.fade);
-    });
-    markerGeometry.attributes.position.needsUpdate = true;
-    markerGeometry.attributes.color.needsUpdate = true;
-    markerGeometry.setDrawRange(0, shown.length);
+    // The points are in the order that they are hit, so the ones just hit are next to each other
+    const first = findTurn(score, turn - litTurns);
+    lit.geometry.setDrawRange(first, findTurn(score, turn) - first);
     group.visible = score.radius > 0;
   }
 
-  return { show, hide: () => { group.visible = false; } };
+  return { setScore, show, hide: () => { group.visible = false; } };
 }

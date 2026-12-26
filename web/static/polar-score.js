@@ -1,11 +1,8 @@
 // Turns a point cloud into a "score" for the polar player piano. No DOM, audio or Three.js in here.
 //
 // The tracker bar is a half-plane that hinges on an axis and swings around it, like a door. A point's angle around the
-// axis says when it is played, and its distance from the axis says how high the note is. There are far too many points
-// to play each one, so points are counted in cells (one angle step by one semitone) and a note starts wherever the bar runs into a cluster of them.
+// axis says when it is played, and its distance from the axis says how high the note is. Every point is one note.
 
-export const STEPS_PER_SWEEP = 120; // divisible by 2, 3, 4, 5, 6 and 8, so those symmetries repeat exactly
-const SEMITONES_PER_OCTAVE = 12;
 const EPSILON = 1e-6;
 
 const add = (a, b) => a.map((x, i) => x + b[i]);
@@ -44,20 +41,14 @@ export function getSweepFrame(targets) {
 }
 
 // positionArrays: flat [x, y, z, x, y, z, ...] arrays.
-// Returns the size of the bar, and steps: for each angle step, the notes that start there, as
-//   semitone: 0 at the axis, up to octaves * 12 at the outer edge
-//   strength: 0 to 1, how sharply the plot starts there
-//   height:   -1 to 1, the average position along the axis
-//   rank:     0 to 1, the fraction of all the notes that are stronger than this one
-export function buildScore(positionArrays, frame, octaves) {
-  const { center, axis, zeroDirection, quarterDirection } = frame;
-  const steps = Array.from({ length: STEPS_PER_SWEEP }, () => []);
-
-  // Cylindrical coordinates of each point: radius, angle step, height
-  const pointsCount = positionArrays.reduce((sum, positions) => sum + positions.length / 3, 0);
-  const radii = new Float32Array(pointsCount);
-  const heights = new Float32Array(pointsCount);
-  const angleSteps = new Uint8Array(pointsCount);
+// Returns the size of the bar and, for every point in the order that the bar hits them:
+//   turns:     when it is hit, from 0 to 1 sweep
+//   distances: from the axis, where 1 is the outer edge of the bar
+//   heights:   along the axis, from -1 to 1
+//   positions: flat [x, y, z, ...]
+export function buildScore(positionArrays, { center, axis, zeroDirection, quarterDirection }) {
+  const maxCount = positionArrays.reduce((sum, positions) => sum + positions.length / 3, 0);
+  const unsorted = { turns: new Float64Array(maxCount), radii: new Float32Array(maxCount), heights: new Float32Array(maxCount), positions: new Float32Array(maxCount * 3) };
   let count = 0;
   let halfHeight = 0;
   for (const positions of positionArrays) {
@@ -68,60 +59,42 @@ export function buildScore(positionArrays, frame, octaves) {
       const radius = Math.hypot(u, v);
       const height = x * axis[0] + y * axis[1] + z * axis[2];
       if (!Number.isFinite(radius) || !Number.isFinite(height)) continue;
-      const turn = Math.atan2(v, u) / (2 * Math.PI) + 1;
-      radii[count] = radius;
-      heights[count] = height;
-      angleSteps[count] = Math.round(turn * STEPS_PER_SWEEP) % STEPS_PER_SWEEP;
+      unsorted.turns[count] = (Math.atan2(v, u) / (2 * Math.PI) + 1) % 1;
+      unsorted.radii[count] = radius;
+      unsorted.heights[count] = height;
+      unsorted.positions.set([positions[i], positions[i + 1], positions[i + 2]], count * 3);
       halfHeight = Math.max(halfHeight, Math.abs(height));
       count++;
     }
   }
-  if (count === 0) return { steps, radius: 0, halfHeight: 0 };
 
-  // Leave out the farthest 0.1% of points, so that a few strays can't squash everything else into the low notes
-  const sortedRadii = radii.slice(0, count).sort();
-  const maxRadius = sortedRadii[Math.floor((count - 1) * 0.999)] || EPSILON;
+  // The bar reaches all but the farthest 0.1% of points, so that a few strays can't squash everything else into the low
+  // notes. The strays are still played, at pitches beyond the usual range.
+  const radius = count ? unsorted.radii.slice(0, count).sort()[Math.floor((count - 1) * 0.999)] : 0;
 
-  const topSemitone = Math.round(octaves * SEMITONES_PER_OCTAVE);
-  const semitones = topSemitone + 1;
-  const counts = new Float32Array(STEPS_PER_SWEEP * semitones);
-  const heightSums = new Float32Array(counts.length);
+  // Sort by turn. Packing the turn and the index into one number is much faster than sorting with a comparison function.
+  const INDEX_RANGE = 2 ** 23;
+  const keys = new Float64Array(count);
+  for (let i = 0; i < count; i++) keys[i] = Math.floor(unsorted.turns[i] * 2 ** 30) * INDEX_RANGE + i;
+  keys.sort();
+
+  const score = { count, radius, halfHeight, turns: new Float64Array(count), distances: new Float32Array(count), heights: new Float32Array(count), positions: new Float32Array(count * 3) };
   for (let i = 0; i < count; i++) {
-    if (radii[i] > maxRadius * 1.0001) continue;
-    const cell = angleSteps[i] * semitones + Math.min(topSemitone, Math.round(radii[i] / maxRadius * topSemitone));
-    counts[cell]++;
-    heightSums[cell] += heights[i];
+    const from = keys[i] % INDEX_RANGE;
+    score.turns[i] = unsorted.turns[from];
+    score.distances[i] = radius > 0 ? unsorted.radii[from] / radius : 0;
+    score.heights[i] = halfHeight > 0 ? unsorted.heights[from] / halfHeight : 0;
+    for (let k = 0; k < 3; k++) score.positions[i * 3 + k] = unsorted.positions[from * 3 + k];
   }
+  return score;
+}
 
-  // A note starts where the bar runs into something: where there are more points just ahead of it than just behind. Looking
-  // for edges rather than for dense spots matters because some plots, like the default one, are equally dense all over
-  // when seen along the axis. Dividing by the square root of the total discounts differences that are only random noise.
-  const onsets = new Float32Array(counts.length);
-  const countAt = (step, s) => counts[(step + STEPS_PER_SWEEP) % STEPS_PER_SWEEP * semitones + s];
-  for (let step = 0; step < STEPS_PER_SWEEP; step++) {
-    for (let s = 0; s < semitones; s++) {
-      const ahead = countAt(step, s) + countAt(step + 1, s);
-      const behind = countAt(step - 1, s) + countAt(step - 2, s);
-      onsets[step * semitones + s] = Math.max(0, ahead - behind) / Math.sqrt(ahead + behind + 1);
-    }
+// The index of the first point that is hit at or after this turn
+export function findTurn(score, turn) {
+  let low = 0, high = score.count;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (score.turns[middle] < turn) low = middle + 1; else high = middle;
   }
-
-  // Keep the sharpest step of each edge. The lowest semitone is at the axis itself, where there is no angle, so skip it.
-  const notes = [];
-  for (let step = 0; step < STEPS_PER_SWEEP; step++) {
-    const before = (step + STEPS_PER_SWEEP - 1) % STEPS_PER_SWEEP, after = (step + 1) % STEPS_PER_SWEEP;
-    for (let s = 1; s < semitones; s++) {
-      const cell = step * semitones + s;
-      const onset = onsets[cell];
-      if (counts[cell] === 0 || onset < onsets[before * semitones + s] ||
-          onset <= onsets[after * semitones + s]) continue;
-      const height = halfHeight > 0 ? heightSums[cell] / counts[cell] / halfHeight : 0;
-      notes.push({ step, semitone: s, onset, height });
-    }
-  }
-  notes.sort((a, b) => b.onset - a.onset);
-  notes.forEach(({ step, semitone, onset, height }, i) => {
-    steps[step].push({ semitone, height, strength: onset / notes[0].onset, rank: i / notes.length });
-  });
-  return { steps, radius: maxRadius, halfHeight };
+  return low;
 }
