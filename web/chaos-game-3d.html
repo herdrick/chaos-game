@@ -99,7 +99,11 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
   <div class="codeBlock">
     Advanced example - Avoid previous target:
     <pre class="codeExample">
-# IMPORTANT! Put these two lines in the "Initialization code" pane.
+# IMPORTANT! Put these lines in the "Initialization code" pane.
+currentPoint = [100, 100, 100]  # arbitrary starting point
+targetsCount = createSlider("Targets", 1, 16, 4, {step: 1, display: "inline"})
+pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
+opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
 previousTarget = -1  # start with a non-existing target
 howFar = createSlider("How far to go toward the target", -2, 1.4, 0.5)
 
