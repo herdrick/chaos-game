@@ -2,7 +2,7 @@
 // See polar-score.js for when and how high each point is played, and polar-grains.js for the sound.
 import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { getSweepFrame, buildScore, findTurn } from './polar-score.js';
-import { createGrainRenderer, getNoteSamples } from './polar-grains.js';
+import { createGrainRenderer, getMaxNoteSamples, getWantedNoteSamples } from './polar-grains.js';
 
 const LOOKAHEAD_SECONDS = 0.3; // how far ahead sound is rendered, so that a busy page doesn't cause gaps
 const TICK_MILLISECONDS = 50;
@@ -15,7 +15,8 @@ const midiToName = midi => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
 const formatMilliseconds = seconds => Number((seconds * 1000).toPrecision(2)) + ' ms';
 
 const SLIDERS = [
-  { key: 'secondsPerSweep', label: 'Sweep time', min: 2, max: 60, step: 1, start: 12, format: v => v + ' s' },
+  // Logarithmic, from 2 to 1000 seconds
+  { key: 'secondsPerSweep', label: 'Sweep time', min: Math.log10(2), max: 3, step: 0.01, start: Math.log10(12), toSetting: v => Math.round(10 ** v), format: v => v + ' s' },
   // Logarithmic, from about one sample (the shortest sound there is) to 100 ms
   { key: 'noteLength', label: 'Note length', min: Math.log10(0.00002), max: -1, step: 0.01, start: Math.log10(0.005), toSetting: v => 10 ** v, format: formatMilliseconds },
   { key: 'lowestNote', label: 'Lowest note', min: 24, max: 60, step: 1, start: 45, format: midiToName },
@@ -121,9 +122,11 @@ export function createPolarPlayer({ scene, container, getPositionArrays, getTarg
 
   function showNoteLengthLimit() {
     if (!score || !audioContext) return;
-    const possible = getNoteSamples(score, settings, audioContext.sampleRate) / audioContext.sampleRate;
-    const isLimited = possible < settings.noteLength * 0.9;
-    limitMessage.textContent = isLimited ? `With this many points per second, notes are kept to ${formatMilliseconds(possible)} so that the sound keeps up.` : '';
+    const { sampleRate } = audioContext;
+    const maxSamples = getMaxNoteSamples(score, settings);
+    limitMessage.textContent = getWantedNoteSamples(settings, sampleRate) > maxSamples
+      ? `Too many notes per second for that note length, so notes are shortened to ${formatMilliseconds(maxSamples / sampleRate)}.`
+      : '';
   }
 
   // ---- controls ----

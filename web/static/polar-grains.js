@@ -8,11 +8,15 @@ const MAX_SAMPLES_PER_SECOND = 5e7; // summed over all notes. Beyond this a typi
 
 export const midiToFrequency = midi => 440 * 2 ** ((midi - 69) / 12);
 
-// How long notes can be, in samples: what was asked for, but at least one sample, and short enough to render in time
-export function getNoteSamples(score, settings, sampleRate) {
+// How long notes can be, in samples, and still be rendered in time
+export function getMaxNoteSamples(score, settings) {
   const notesPerSecond = Math.max(1, score.count / settings.secondsPerSweep);
-  const affordable = Math.floor(MAX_SAMPLES_PER_SECOND / notesPerSecond);
-  return Math.max(1, Math.min(affordable, Math.round(settings.noteLength * sampleRate)));
+  return Math.max(1, Math.floor(MAX_SAMPLES_PER_SECOND / notesPerSecond));
+}
+
+// The note length that was asked for, in whole samples
+export function getWantedNoteSamples(settings, sampleRate) {
+  return Math.max(1, Math.round(settings.noteLength * sampleRate));
 }
 
 export function createGrainRenderer(sampleRate) {
@@ -21,7 +25,7 @@ export function createGrainRenderer(sampleRate) {
 
   // Returns the left and right samples of the next chunk
   function render(score, settings, chunkSamples) {
-    const noteSamples = getNoteSamples(score, settings, sampleRate);
+    const noteSamples = Math.min(getWantedNoteSamples(settings, sampleRate), getMaxNoteSamples(score, settings));
     const length = Math.max(chunkSamples + noteSamples, tails[0].length);
     const left = new Float32Array(length);
     const right = new Float32Array(length);
