@@ -41,9 +41,9 @@ export function getSweepFrame(targets) {
 }
 
 // positionArrays: flat [x, y, z, x, y, z, ...] arrays.
-// Returns the size of the bar and, for every point in the order that the bar hits them:
+// Returns the size of the bar, the median distance from the axis and, for every point in the order that the bar hits them:
 //   turns:     when it is hit, from 0 to 1 sweep
-//   distances: from the axis, where 1 is the outer edge of the bar
+//   distances: from the axis
 //   heights:   along the axis, from -1 to 1
 //   positions: flat [x, y, z, ...]
 export function buildScore(positionArrays, { center, axis, zeroDirection, quarterDirection }) {
@@ -68,7 +68,9 @@ export function buildScore(positionArrays, { center, axis, zeroDirection, quarte
     }
   }
 
-  const radius = unsorted.radii.reduce((farthest, r) => Math.max(farthest, r), 0);
+  const sortedRadii = unsorted.radii.slice(0, count).sort();
+  const radius = count ? sortedRadii[count - 1] : 0;
+  const medianDistance = count ? sortedRadii[count >> 1] : 0;
 
   // Sort by turn. Packing the turn and the index into one number is much faster than sorting with a comparison function.
   const INDEX_RANGE = 2 ** 23;
@@ -76,11 +78,11 @@ export function buildScore(positionArrays, { center, axis, zeroDirection, quarte
   for (let i = 0; i < count; i++) keys[i] = Math.floor(unsorted.turns[i] * 2 ** 30) * INDEX_RANGE + i;
   keys.sort();
 
-  const score = { count, radius, halfHeight, turns: new Float64Array(count), distances: new Float32Array(count), heights: new Float32Array(count), positions: new Float32Array(count * 3) };
+  const score = { count, radius, medianDistance, halfHeight, turns: new Float64Array(count), distances: new Float32Array(count), heights: new Float32Array(count), positions: new Float32Array(count * 3) };
   for (let i = 0; i < count; i++) {
     const from = keys[i] % INDEX_RANGE;
     score.turns[i] = unsorted.turns[from];
-    score.distances[i] = radius > 0 ? unsorted.radii[from] / radius : 0;
+    score.distances[i] = unsorted.radii[from];
     score.heights[i] = halfHeight > 0 ? unsorted.heights[from] / halfHeight : 0;
     for (let k = 0; k < 3; k++) score.positions[i * 3 + k] = unsorted.positions[from * 3 + k];
   }

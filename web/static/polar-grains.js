@@ -40,8 +40,10 @@ export function createGrainRenderer(sampleRate) {
       const last = endTurn === 1 ? score.count : findTurn(score, endTurn);
       for (let i = findTurn(score, turn); i < last; i++) {
         const start = Math.min(chunkSamples - 1, Math.round(samplesDone + (score.turns[i] - turn) * samplesPerTurn));
-        const distance = settings.lowInCenter ? score.distances[i] : 1 - score.distances[i];
-        const frequency = lowestFrequency * 2 ** (distance * settings.octaves);
+        // 0 is the lowest note and 1 is the top of the range. Points beyond the fitted distance carry on past the range.
+        const outward = score.distances[i] / settings.fitDistance;
+        const pitch = settings.lowInCenter ? outward : 1 - outward;
+        const frequency = lowestFrequency * 2 ** (pitch * settings.octaves);
         const pan = (score.heights[i] + 1) * Math.PI / 4;
         adder.add(RENDER_DELAY + start, 2 * Math.PI * frequency / sampleRate, amplitude * Math.SQRT2 * Math.cos(pan), amplitude * Math.SQRT2 * Math.sin(pan));
       }

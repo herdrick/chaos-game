@@ -278,6 +278,10 @@ label[for="initializationMathJSCode"] {
 }
 
 #polar-player .slider {
-  flex: 1 1 150px;
+  flex: 1 1 220px;
   width: auto;
+}
+
+#polar-player button {
+  white-space: nowrap;
 }

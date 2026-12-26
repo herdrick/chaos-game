@@ -7,6 +7,7 @@ import { createGrainRenderer, RENDER_DELAY } from './polar-grains.js';
 const LOOKAHEAD_SECONDS = 0.15; // how far ahead sound is rendered: enough for one chunk and one tick
 const TICK_MILLISECONDS = 50;
 const CHUNK_SAMPLES = 4096;
+const MEDIANS_TO_FIT = 2; // by default the range of octaves ends at this many times the median distance
 const LIT_SECONDS = 0.1; // how long a point stays lit up after it is hit
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
@@ -20,6 +21,8 @@ const SLIDERS = [
   { key: 'noteLength', label: 'Note length', min: Math.log10(0.00002), max: 0, step: 0.01, start: Math.log10(0.005), toSetting: v => 10 ** v, format: formatMilliseconds },
   { key: 'lowestNote', label: 'Lowest note', min: 12, max: 108, step: 1, start: 45, format: midiToName },
   { key: 'octaves', label: 'Octaves', min: 1, max: 10, step: 1, start: 4, format: v => v },
+  // How far from the center the range of octaves ends. Logarithmic. Its range and default follow the plot, see fitToPlot().
+  { key: 'fitDistance', label: 'Range ends at distance', min: 1, max: 4, step: 0.01, start: Math.log10(500), toSetting: v => Number((10 ** v).toPrecision(3)), format: v => v },
   { key: 'volume', label: 'Volume', min: -40, max: 40, step: 1, start: 0, format: v => v + ' dB' },
 ];
 
@@ -46,6 +49,7 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
   let scoreIsStale = true;
   let nextSample = 0;
   let chunks = []; // { time, turn, turnsPerSecond } of recent chunks, so that the bar can follow what is being heard
+  let isFitDistancePicked = false;
   let movedCenter = null; // where the user dragged the center of the bar to, if they did
   const bar = createBar(scene);
   const centerHandle = createCenterHandle({ scene, camera, canvas, onDrag: center => {
@@ -65,6 +69,14 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
     score = buildScore(getPositionArrays(), frame);
     scoreIsStale = false;
     bar.setScore(frame, score);
+    fitToPlot();
+  }
+
+  // Follows the plot until the user picks a distance. The median is used because a few far points hardly change it.
+  function fitToPlot() {
+    if (isFitDistancePicked || score.medianDistance === 0) return;
+    const middle = Math.log10(score.medianDistance * MEDIANS_TO_FIT);
+    sliders.fitDistance.updateOptions({ range: { min: middle - 1.3, max: middle + 1.3 }, start: middle }); // 1/20 to 20 times
   }
 
   function renderAhead() {
@@ -106,11 +118,12 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
     const isPlaying = timer !== null;
     const isHandleVisible = isPlaying || details.open;
     centerHandle.update(isHandleVisible, isHandleVisible ? getFrame().center : null);
+    if (isHandleVisible) rebuildScoreIfNeeded();
     if (!isPlaying) return;
     const heardTime = audioContext.currentTime - (audioContext.outputLatency || 0);
     const chunk = chunks.findLast(({ time }) => time <= heardTime);
     if (!chunk) return;
-    bar.show(getFrame().center, (chunk.turn + (heardTime - chunk.time) * chunk.turnsPerSecond) % 1, LIT_SECONDS * chunk.turnsPerSecond);
+    bar.show(getFrame().center, settings.fitDistance, (chunk.turn + (heardTime - chunk.time) * chunk.turnsPerSecond) % 1, LIT_SECONDS * chunk.turnsPerSecond);
   }
 
   // ---- controls ----
@@ -123,19 +136,32 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
   const details = document.createElement('details');
   const summary = document.createElement('summary');
   summary.textContent = 'Sound settings';
-  const sliders = document.createElement('div');
-  sliders.className = 'polar-player-sliders';
+  const sliders = {};
+  const sliderContainer = document.createElement('div');
+  sliderContainer.className = 'polar-player-sliders';
   for (const { key, label, min, max, step, start, format, toSetting = v => v } of SLIDERS) {
-    sliders.appendChild(createSlider(label, { min, max, step, start, format, toSetting }, value => {
-      settings[key] = value;
-    }));
+    const { element, slider } = createSlider(label, { min, max, step, start, format, toSetting }, value => { settings[key] = value; });
+    sliderContainer.append(element);
+    sliders[key] = slider;
   }
+  const resetFitButton = document.createElement('button');
+  resetFitButton.textContent = 'Reset distance';
+  resetFitButton.style.visibility = 'hidden';
+  resetFitButton.addEventListener('click', () => {
+    isFitDistancePicked = false;
+    fitToPlot();
+    resetFitButton.style.visibility = 'hidden';
+  });
+  sliders.fitDistance.on('slide', () => { // only when the user moves it
+    isFitDistancePicked = true;
+    resetFitButton.style.visibility = 'visible';
+  });
   const flipLabel = document.createElement('label');
   const flip = document.createElement('input');
   flip.type = 'checkbox';
   flip.checked = settings.lowInCenter;
   flip.addEventListener('change', () => { settings.lowInCenter = flip.checked; });
-  flipLabel.append(flip, ' Lowest note in the center');
+  flipLabel.append(flip, ' Lowest note in the center ');
   const centerHint = document.createElement('div');
   centerHint.textContent = 'Drag the orange dot in the plot to move the center of the bar. ';
   const resetCenterButton = document.createElement('button');
@@ -147,7 +173,7 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
     resetCenterButton.style.visibility = 'hidden';
   });
   centerHint.append(resetCenterButton);
-  details.append(summary, sliders, flipLabel, centerHint);
+  details.append(summary, sliderContainer, flipLabel, resetFitButton, centerHint);
   container.append(playButton, details);
 
   return { plotChanged: () => { scoreIsStale = true; }, updateBar };
@@ -174,7 +200,7 @@ function createSlider(label, { min, max, step, start, format, toSetting }, onCha
     valueDisplay.textContent = format(value);
     onChange(value);
   });
-  return container;
+  return { element: container, slider: slider.noUiSlider };
 }
 
 // The bar as seen in the plot. Points light up when it hits them.
@@ -190,7 +216,9 @@ function createBar(scene) {
   }));
   const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners), new THREE.LineBasicMaterial({ color: 0xffb347 }));
   const door = new THREE.Group();
-  door.add(plane, outline);
+  // Where the range of octaves ends
+  const fitLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 1, 0)]), new THREE.LineBasicMaterial({ color: 0x40e0ff }));
+  door.add(plane, outline, fitLine);
   door.matrixAutoUpdate = false;
 
   const lit = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, color: 0xff3010, depthTest: false }));
@@ -209,7 +237,7 @@ function createBar(scene) {
     lit.geometry.setAttribute('position', new THREE.BufferAttribute(score.positions, 3));
   }
 
-  function show(center, turn, litTurns) {
+  function show(center, fitDistance, turn, litTurns) {
     const angle = turn * 2 * Math.PI;
     const direction = zero.clone().multiplyScalar(Math.cos(angle)).addScaledVector(quarter, Math.sin(angle));
     // Never quite zero, because a flat plot still needs a bar that can be seen
@@ -220,6 +248,7 @@ function createBar(scene) {
       direction.clone().cross(axis)
     ).setPosition(...center);
     door.matrixWorldNeedsUpdate = true;
+    fitLine.position.x = fitDistance / score.radius;
 
     // The points are in the order that they are hit, so the ones just hit are next to each other
     const first = findTurn(score, turn - litTurns);
