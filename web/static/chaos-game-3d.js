@@ -857,6 +857,8 @@ document.getElementById('scaffolding-toggle').addEventListener('change', (event)
 initThreeJS();
 polarPlayer = createPolarPlayer({
   scene,
+  camera,
+  canvas: renderer.domElement,
   container: document.getElementById('polar-player'),
   getPositionArrays: () => scene.children.filter(child => child instanceof THREE.Points).map(points => points.geometry.getAttribute('position').array),
   getTargets: () => math.matrix(targets).toArray()

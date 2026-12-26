@@ -51,23 +51,33 @@ export function playChunk(audioContext, output, channels, startSample) {
   source.start(startSample / audioContext.sampleRate);
 }
 
-export function createPolarPlayer({ scene, container, getPositionArrays, getTargets }) {
+export function createPolarPlayer({ scene, camera, canvas, container, getPositionArrays, getTargets }) {
   const settings = getDefaultSettings();
   let audioContext = null;
   let output = null;
   let timer = null; // set while playing
   let renderer = null;
-  let frame = null;
   let score = null;
   let scoreIsStale = true;
   let scoreBuiltAt = -Infinity;
   let nextSample = 0;
   let chunks = []; // { time, turn, turnsPerSecond } of recent chunks, so that the bar can follow what is being heard
+  let movedCenter = null; // where the user dragged the center of the bar to, if they did
   const bar = createBar(scene);
+  const centerHandle = createCenterHandle({ scene, camera, canvas, onDrag: center => {
+    movedCenter = center;
+    scoreIsStale = true;
+    resetCenterButton.style.visibility = 'visible';
+  } });
+
+  function getFrame() {
+    const frame = getSweepFrame(getTargets());
+    return movedCenter ? { ...frame, center: movedCenter } : frame;
+  }
 
   function rebuildScoreIfNeeded() {
     if (!scoreIsStale || performance.now() - scoreBuiltAt < REBUILD_MILLISECONDS) return;
-    frame = getSweepFrame(getTargets());
+    const frame = getFrame();
     score = buildScore(getPositionArrays(), frame);
     scoreIsStale = false;
     scoreBuiltAt = performance.now();
@@ -113,11 +123,14 @@ export function createPolarPlayer({ scene, container, getPositionArrays, getTarg
 
   // Called on every animation frame
   function updateBar() {
-    if (timer === null) return;
+    const isPlaying = timer !== null;
+    const isHandleVisible = isPlaying || details.open;
+    centerHandle.update(isHandleVisible, isHandleVisible ? getFrame().center : null);
+    if (!isPlaying) return;
     const heardTime = audioContext.currentTime - (audioContext.outputLatency || 0);
     const chunk = chunks.findLast(({ time }) => time <= heardTime);
     if (!chunk) return;
-    bar.show((chunk.turn + (heardTime - chunk.time) * chunk.turnsPerSecond) % 1, LIT_SECONDS * chunk.turnsPerSecond);
+    bar.show(getFrame().center, (chunk.turn + (heardTime - chunk.time) * chunk.turnsPerSecond) % 1, LIT_SECONDS * chunk.turnsPerSecond);
   }
 
   function showNoteLengthLimit() {
@@ -154,7 +167,18 @@ export function createPolarPlayer({ scene, container, getPositionArrays, getTarg
   flip.checked = settings.lowInCenter;
   flip.addEventListener('change', () => { settings.lowInCenter = flip.checked; });
   flipLabel.append(flip, ' Lowest note in the center');
-  details.append(summary, sliders, limitMessage, flipLabel);
+  const centerHint = document.createElement('div');
+  centerHint.textContent = 'Drag the orange dot in the plot to move the center of the bar. ';
+  const resetCenterButton = document.createElement('button');
+  resetCenterButton.textContent = 'Reset center';
+  resetCenterButton.style.visibility = 'hidden'; // still takes up space, so that the plot doesn't shift during a drag
+  resetCenterButton.addEventListener('click', () => {
+    movedCenter = null;
+    scoreIsStale = true;
+    resetCenterButton.style.visibility = 'hidden';
+  });
+  centerHint.append(resetCenterButton);
+  details.append(summary, sliders, limitMessage, flipLabel, centerHint);
   container.append(playButton, details);
 
   return { plotChanged: () => { scoreIsStale = true; }, updateBar };
@@ -206,17 +230,17 @@ function createBar(scene) {
   group.add(door, lit);
   scene.add(group);
 
-  let score, center, axis, zero, quarter;
+  let score, axis, zero, quarter;
 
   function setScore(frame, newScore) {
     score = newScore;
-    [center, axis, zero, quarter] = [frame.center, frame.axis, frame.zeroDirection, frame.quarterDirection].map(v => new THREE.Vector3(...v));
+    [axis, zero, quarter] = [frame.axis, frame.zeroDirection, frame.quarterDirection].map(v => new THREE.Vector3(...v));
     lit.geometry.dispose();
     lit.geometry = new THREE.BufferGeometry();
     lit.geometry.setAttribute('position', new THREE.BufferAttribute(score.positions, 3));
   }
 
-  function show(turn, litTurns) {
+  function show(center, turn, litTurns) {
     const angle = turn * 2 * Math.PI;
     const direction = zero.clone().multiplyScalar(Math.cos(angle)).addScaledVector(quarter, Math.sin(angle));
     // Never quite zero, because a flat plot still needs a bar that can be seen
@@ -225,7 +249,7 @@ function createBar(scene) {
       direction.clone().multiplyScalar(score.radius),
       axis.clone().multiplyScalar(halfHeight),
       direction.clone().cross(axis)
-    ).setPosition(center);
+    ).setPosition(...center);
     door.matrixWorldNeedsUpdate = true;
 
     // The points are in the order that they are hit, so the ones just hit are next to each other
@@ -235,4 +259,84 @@ function createBar(scene) {
   }
 
   return { setScore, show, hide: () => { group.visible = false; } };
+}
+
+// A dot at the center of the bar that can be dragged. It moves in the plane that faces the camera.
+function createCenterHandle({ scene, camera, canvas, onDrag }) {
+  const GRAB_PIXELS = 16;
+  const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: createDotTexture(), sizeAttenuation: false, depthTest: false }));
+  dot.scale.setScalar(0.05);
+  dot.renderOrder = 2; // on top of the bar and the lit points
+  dot.visible = false;
+  scene.add(dot);
+
+  let grab = null; // while dragging: { pointerId, plane, offset }
+
+  // The pointer's position, where -1 and 1 are the edges of the canvas
+  function toScreen(event) {
+    const box = canvas.getBoundingClientRect();
+    return new THREE.Vector2((event.clientX - box.left) / box.width * 2 - 1, 1 - (event.clientY - box.top) / box.height * 2);
+  }
+
+  function isOverDot(event) {
+    if (!dot.visible || event.target !== canvas) return false;
+    const pointer = toScreen(event);
+    const center = dot.position.clone().project(camera);
+    return center.z < 1 && Math.hypot((pointer.x - center.x) * canvas.clientWidth, (pointer.y - center.y) * canvas.clientHeight) / 2 < GRAB_PIXELS;
+  }
+
+  function findOnPlane(event, plane) {
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(toScreen(event), camera);
+    return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+  }
+
+  // Listening on the canvas's parent, in the capture phase, catches the press before it can start orbiting the camera
+  canvas.parentElement.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || grab || !isOverDot(event)) return;
+    event.stopPropagation();
+    event.preventDefault();
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), dot.position);
+    grab = { pointerId: event.pointerId, plane, offset: dot.position.clone().sub(findOnPlane(event, plane)) };
+    canvas.style.cursor = 'grabbing';
+  }, { capture: true });
+
+  window.addEventListener('pointermove', event => {
+    if (!grab) {
+      canvas.style.cursor = isOverDot(event) ? 'grab' : '';
+    } else if (event.pointerId === grab.pointerId) {
+      const position = findOnPlane(event, grab.plane);
+      if (position) onDrag(position.add(grab.offset).toArray());
+    }
+  });
+
+  for (const type of ['pointerup', 'pointercancel']) {
+    window.addEventListener(type, event => {
+      if (event.pointerId !== grab?.pointerId) return;
+      grab = null;
+      canvas.style.cursor = '';
+    });
+  }
+
+  function update(visible, center) {
+    dot.visible = visible;
+    if (visible) dot.position.set(...center);
+  }
+
+  return { update };
+}
+
+function createDotTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const context = canvas.getContext('2d');
+  context.arc(32, 32, 26, 0, 2 * Math.PI);
+  context.fillStyle = '#ff9020';
+  context.fill();
+  context.lineWidth = 6;
+  context.strokeStyle = '#000';
+  context.stroke();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
