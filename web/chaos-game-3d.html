@@ -89,6 +89,9 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
       <strong>targetsCount</strong>&nbsp;&nbsp;&nbsp;Setting this variable in the initialization code controls the number of target vertices in <code>targetPoints</code>. Default targets are distributed evenly on the unit sphere. Example: <code>targetsCount = 6</code>.
     </li>
     <li>
+      <strong>approximateEquidistantPointsOnSphere(count, dimensions)</strong>&nbsp;&nbsp;&nbsp;Returns a matrix of <code>count</code> points, one per row, spread as evenly as possible around a sphere of radius 1 (you'll probably want to scale that) centered on the origin. The spacing is exact for some counts, such as 4, 6, 8, and 12 in 3D, and approximate for most others. Example, for the initialization code: <code>targetPoints = approximateEquidistantPointsOnSphere(10, 3) * 500</code>.
+    </li>
+    <li>
       <strong>nextPointColor</strong>&nbsp;&nbsp;&nbsp;If you set this variable to, ex. <a href="https://en.wikipedia.org/wiki/RGB_color_model">[255, 0, 0]</a>, the next point will be plotted in red. Example: <code>nextPointColor = [111, 200, 15]</code>. You can optionally add a fourth element, the opacity (aka alpha), a number between 0 and 1. Example: <code>nextPointColor = [111, 200, 15, 0.3]</code>. The default opacity is 1.0.
     </li>
   </ul>
@@ -174,7 +177,7 @@ nextPoint = currentPoint + scaledDelta
 <div id="errorMessage">
 </div>
 
-<script type="module" src="static/chaos-game-3d.js?v=d6db03bb"></script>
+<script type="module" src="static/chaos-game-3d.js?v=0442f0d"></script>
 <div><small><a href="https://github.com/herdrick/chaos-game/">source</a>&nbsp;&nbsp;&nbsp;<a href="chaos-game.html">2D version</a></small></div>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ded2ae934bc48fcb280531fe7b8e22f"}'></script>
 </body>
