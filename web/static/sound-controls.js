@@ -14,7 +14,7 @@ const SLIDERS = [
   // Logarithmic, from 1 to 100,000
   { key: 'pointsPerSecond', order: 'plotted', label: 'Points per second', min: 0, max: 5, step: 0.01, start: Math.log10(20), toSetting: v => Number((10 ** v).toPrecision(2)), format: v => v.toLocaleString() },
   // Logarithmic, from about one sample (the shortest sound there is) to 1 second
-  { key: 'noteLength', label: 'Tone length', min: Math.log10(0.00002), max: 0, step: 0.01, start: { sweep: Math.log10(0.005), plotted: Math.log10(0.15) }, toSetting: v => 10 ** v, format: formatMilliseconds },
+  { key: 'noteLength', label: 'Tone duration', min: Math.log10(0.00002), max: 0, step: 0.01, start: { sweep: Math.log10(0.005), plotted: Math.log10(0.15) }, toSetting: v => 10 ** v, format: formatMilliseconds },
   { key: 'lowestNote', label: 'Lowest note', min: 12, max: 108, step: 1, start: 45, format: midiToName },
   { key: 'octaves', label: 'Octaves', min: 1, max: 10, step: 1, start: 4, format: v => v },
   // How far from the center the range of octaves ends. Logarithmic. Its range and default follow the plot, see fitTo().
