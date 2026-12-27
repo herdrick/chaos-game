@@ -257,3 +257,31 @@ label[for="initializationMathJSCode"] {
 .slider.slider-inline:last-of-type {
     margin-right: 0;
 }
+
+#polar-player {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+  max-width: 1000px;
+  padding: 5px;
+}
+
+#polar-player details {
+  flex-grow: 1;
+}
+
+#polar-player .polar-player-sliders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 25px;
+  padding: 0 10px;
+}
+
+#polar-player .slider {
+  flex: 1 1 220px;
+  width: auto;
+}
+
+#polar-player button {
+  white-space: nowrap;
+}
