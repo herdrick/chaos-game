@@ -13,12 +13,12 @@ export const RENDER_DELAY = 4096;
 
 export const midiToFrequency = midi => 440 * 2 ** ((midi - 69) / 12);
 
-export function createGrainRenderer(sampleRate) {
-  let turn = 0;
+// Adds notes up into one chunk of samples after another
+export function createNoteMixer(sampleRate) {
   let tails = [new Float32Array(0), new Float32Array(0)]; // the parts of notes that carry on into the next chunk
 
-  // Returns the left and right samples of the next chunk
-  function render(score, settings, chunkSamples) {
+  // Returns the left and right samples of the next chunk. addNotes is called with an adder and the amplitude of a note.
+  function mix(chunkSamples, settings, addNotes) {
     const noteSamples = Math.max(1, Math.round(settings.noteLength * sampleRate));
     const length = Math.max(RENDER_DELAY + chunkSamples + noteSamples + RENDER_DELAY, tails[0].length);
     const left = new Float32Array(length);
@@ -27,11 +27,30 @@ export function createGrainRenderer(sampleRate) {
     right.set(tails[1]);
 
     const amplitude = NOTE_AMPLITUDE * 10 ** (settings.volume / 20);
-    const lowestFrequency = midiToFrequency(settings.lowestNote);
     const adder = noteSamples <= LONGEST_DIRECT_NOTE
       ? createDirectAdder(left, right, noteSamples)
       : createSpectralAdder(left, right, noteSamples);
+    addNotes(adder, amplitude);
+    adder.finish();
 
+    tails = [left.slice(chunkSamples), right.slice(chunkSamples)];
+    return [left.subarray(0, chunkSamples), right.subarray(0, chunkSamples)];
+  }
+
+  return { mix };
+}
+
+export function createGrainRenderer(sampleRate) {
+  const mixer = createNoteMixer(sampleRate);
+  let turn = 0;
+
+  // Returns the left and right samples of the next chunk
+  function render(score, settings, chunkSamples) {
+    return mixer.mix(chunkSamples, settings, (adder, amplitude) => addNotes(score, settings, chunkSamples, adder, amplitude));
+  }
+
+  function addNotes(score, settings, chunkSamples, adder, amplitude) {
+    const lowestFrequency = midiToFrequency(settings.lowestNote);
     const samplesPerTurn = settings.secondsPerSweep * sampleRate;
     let samplesDone = 0;
     while (samplesDone < chunkSamples) {
@@ -55,10 +74,6 @@ export function createGrainRenderer(sampleRate) {
         turn = endTurn;
       }
     }
-    adder.finish();
-
-    tails = [left.slice(chunkSamples), right.slice(chunkSamples)];
-    return [left.subarray(0, chunkSamples), right.subarray(0, chunkSamples)];
   }
 
   return { render, getTurn: () => turn };

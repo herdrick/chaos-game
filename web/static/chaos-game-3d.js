@@ -4,6 +4,7 @@ import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitControls.js';
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
 import { createPolarPlayer } from './polar-player.js';
+import { createPlotPlayer, POINTS_PER_BATCH } from './plot-player.js';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);
@@ -16,6 +17,7 @@ let targets = [];
 let initialCameraPosition, initialCameraTarget;
 let axesHelper = null;
 let polarPlayer = null;
+let plotPlayer = null;
 
 // MathJS system variables (from 2D version)
 const SPHERE_RADIUS = 500;
@@ -100,6 +102,7 @@ function toggleScaffolding(visible) {
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
+  if (plotPlayer) plotPlayer.update();
   if (polarPlayer) polarPlayer.updateBar();
   renderer.render(scene, camera);
 }
@@ -427,7 +430,7 @@ function generatePoints(debugMode, consumePoints) {
       }
       const pointsPositions = [];
       const pointsRawColors = [];
-      const endStep = Math.min(currentStep + CHUNK_SIZE, steps);
+      const endStep = Math.min(currentStep + (plotPlayer.isOn() ? POINTS_PER_BATCH : CHUNK_SIZE), steps);
       for (let i = currentStep; i < endStep; i++) {
         let currentPointArray = null;
         writeToDOMCurrentOutput = [];
@@ -518,13 +521,16 @@ function generatePoints(debugMode, consumePoints) {
       }
 
       currentStep = endStep;
-      consumePoints(currentStep / steps, pointsPositions, pointsRawColors, defaultAlphaValue);
-
-      if (currentStep < steps) {
-        setTimeout(generateChunk, 0);
-      } else {
-        resolve();
-      }
+      const goOn = () => {
+        if (currentStep < steps) {
+          setTimeout(generateChunk, 0);
+        } else {
+          resolve();
+        }
+      };
+      // When the points are played as sound, this is a promise to wait for
+      const consumed = consumePoints(currentStep / steps, pointsPositions, pointsRawColors, defaultAlphaValue);
+      if (consumed) consumed.then(goOn); else goOn();
     }
 
     generateChunk();
@@ -549,7 +555,8 @@ const unpackRGBA = k => ({
 });
 
 /* This function gained, in commit ffc3d34, a important opt for the end user -- clamped colors to 0 thru 255, ints only. This greatly reduced mesh count for some MathJS code. But also ChatGPT did a lot of general opt which appears to have done nothing in the usual case, see "... No noticeable speedup in this https://tinyurl.com/43b4wn2j" in that commit's msg. So be aware that simplifying this function should always be on the table. Details: https://github.com/herdrick/chaos-game/issues/83 */
-function drawPoints3D(pointsPositions, pointsColors, defaultAlpha) {
+// growingMeshes: optional map to keep meshes in between calls. With it, points are added to the mesh of their color. Without it, every call makes new meshes, which is too many when there are only a few points per call.
+function drawPoints3D(pointsPositions, pointsColors, defaultAlpha, growingMeshes = null) {
   const groups = new Map();
 
   for (let i = 0; i < pointsPositions.length; i++) {
@@ -577,7 +584,6 @@ function drawPoints3D(pointsPositions, pointsColors, defaultAlpha) {
     const alphaFloat = aByte / 255;
     if (alphaFloat === 0) continue;
 
-    const geometry = new THREE.BufferGeometry();
     const positions = new Float32Array(group.length * 3);
     for (let i = 0; i < group.length; i++) {
       const p = group[i];
@@ -586,6 +592,13 @@ function drawPoints3D(pointsPositions, pointsColors, defaultAlpha) {
       positions[idx + 1] = p[1] ?? 0; // if this is a 1D point, then y=0
       positions[idx + 2] = p[2] ?? 0; // if this is a 2D point, then z=0
     }
+
+    if (growingMeshes?.has(key)) {
+      appendPositions(growingMeshes.get(key), positions);
+      continue;
+    }
+
+    const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
     const material = new THREE.PointsMaterial({
@@ -599,8 +612,32 @@ function drawPoints3D(pointsPositions, pointsColors, defaultAlpha) {
 
     const mesh = new THREE.Points(geometry, material);
     scene.add(mesh);
+    if (growingMeshes) {
+      geometry.setDrawRange(0, group.length);
+      mesh.frustumCulled = false; // its bounds would have to be calculated again every time it grows
+      growingMeshes.set(key, mesh);
+    }
   }
   polarPlayer.plotChanged();
+}
+
+// The position array has room to spare at the end, so that it doesn't have to be replaced every time. The draw range says how much is in use.
+function appendPositions(mesh, positions) {
+  const used = mesh.geometry.drawRange.count * 3;
+  const needed = used + positions.length;
+  let attribute = mesh.geometry.getAttribute('position');
+  if (needed > attribute.array.length) {
+    const array = new Float32Array(Math.max(needed * 2, 3000));
+    array.set(attribute.array.subarray(0, used));
+    attribute = new THREE.BufferAttribute(array, 3);
+    mesh.geometry.dispose();
+    mesh.geometry = new THREE.BufferGeometry();
+    mesh.geometry.setAttribute('position', attribute);
+  }
+  attribute.array.set(positions, used);
+  attribute.addUpdateRange(used, positions.length);
+  attribute.needsUpdate = true;
+  mesh.geometry.setDrawRange(0, needed / 3);
 }
 
 
@@ -609,6 +646,8 @@ function toggleProgressIndicator(show) {
   const progressIndicator = document.getElementById('progress-indicator');
   progressIndicator.style.display = show ? 'block' : 'none';
 }
+
+const plottedMeshes = new Map(); // for the points of the current run that are plotted with sound, see drawPoints3D()
 
 async function generateAndDraw(clearPoints = true) {
   // Yield before touching anything. There must be no await between here and generatePoints(), which is what cancels
@@ -635,6 +674,8 @@ async function generateAndDraw(clearPoints = true) {
   document.getElementById('stopBtn').style.display = 'inline-block';
 
   try {
+    plotPlayer.reset();
+    plottedMeshes.clear();
 
     // Clear existing points only if requested
     if (clearPoints) {
@@ -654,14 +695,16 @@ async function generateAndDraw(clearPoints = true) {
     try {
       // TODO: consider putting the progress indicator thing in drawPoints3D() to simplify this call to generatePoints()
       await generatePoints(debugMode, (progress, pointsPositions, pointsRawColors, defaultAlphaValue) => {
+        if (plotPlayer.isOn()) {
+          toggleProgressIndicator(false); // this can go on for an hour, and the points can be seen to appear
+          return plotPlayer.play(pointsPositions, pointsRawColors, defaultAlphaValue, progress === 1);
+        }
         document.getElementById('progress-indicator').textContent =
           `Generating points... ${Math.round(progress * 100)}%`;
         drawPoints3D(pointsPositions, pointsRawColors, defaultAlphaValue);
       });
 
-      if (document.getElementById('progress-indicator').textContent.includes('100%')) {
-        toggleProgressIndicator(false);
-      }
+      toggleProgressIndicator(false);
     } catch (error) {
       if (error.message !== 'Generation cancelled') {
         toggleProgressIndicator(false);
@@ -802,6 +845,7 @@ document.getElementById('resetSlidersBtn').addEventListener('click', function() 
 document.getElementById('stopBtn').addEventListener('click', function() {
   // Stop generation by incrementing the generation ID
   currentGenerationId++;
+  plotPlayer.reset();
   // Hide the progress indicator
   toggleProgressIndicator(false);
   // Show generate buttons, hide stop button
@@ -852,8 +896,17 @@ polarPlayer = createPolarPlayer({
   camera,
   canvas: renderer.domElement,
   container: document.getElementById('polar-player'),
-  getPositionArrays: () => scene.children.filter(child => child instanceof THREE.Points).map(points => points.geometry.getAttribute('position').array),
-  getTargets: () => math.matrix(targets).toArray()
+  getPositionArrays: () => scene.children.filter(child => child instanceof THREE.Points).map(({ geometry }) => geometry.getAttribute('position').array.subarray(0, geometry.drawRange.count * 3)),
+  getTargets: () => math.matrix(targets).toArray(),
+  isCenterUsedElsewhere: () => plotPlayer.isOn()
+});
+plotPlayer = createPlotPlayer({
+  scene,
+  camera,
+  container: document.getElementById('plot-player'),
+  getCenter: polarPlayer.getCenter,
+  draw: ({ positions, colors, alpha }) => drawPoints3D(positions, colors, alpha, plottedMeshes),
+  onTurnedOn: () => generateFromButton(true)
 });
 loadSharedCode();
 generateAndDraw();

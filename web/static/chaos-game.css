@@ -258,7 +258,8 @@ label[for="initializationMathJSCode"] {
     margin-right: 0;
 }
 
-#polar-player {
+#polar-player,
+#plot-player {
   display: flex;
   align-items: baseline;
   gap: 1em;
@@ -266,22 +267,26 @@ label[for="initializationMathJSCode"] {
   padding: 5px;
 }
 
-#polar-player details {
+#polar-player details,
+#plot-player details {
   flex-grow: 1;
 }
 
-#polar-player .polar-player-sliders {
+#polar-player .polar-player-sliders,
+#plot-player .polar-player-sliders {
   display: flex;
   flex-wrap: wrap;
   gap: 0 25px;
   padding: 0 10px;
 }
 
-#polar-player .slider {
+#polar-player .slider,
+#plot-player .slider {
   flex: 1 1 220px;
   width: auto;
 }
 
-#polar-player button {
+#polar-player button,
+#plot-player button {
   white-space: nowrap;
 }

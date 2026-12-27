@@ -10,8 +10,8 @@ const CHUNK_SAMPLES = 4096;
 const LIT_SECONDS = 0.1; // how long a point stays lit up after it is hit
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
-const midiToName = midi => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
-const formatMilliseconds = seconds => Number((seconds * 1000).toPrecision(2)) + ' ms';
+export const midiToName = midi => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
+export const formatMilliseconds = seconds => Number((seconds * 1000).toPrecision(2)) + ' ms';
 
 const SLIDERS = [
   // Logarithmic, from 0.1 to 1000 seconds
@@ -38,7 +38,7 @@ export function playChunk(audioContext, output, channels, startSample) {
   source.start(startSample / audioContext.sampleRate);
 }
 
-export function createPolarPlayer({ scene, camera, canvas, container, getPositionArrays, getTargets }) {
+export function createPolarPlayer({ scene, camera, canvas, container, getPositionArrays, getTargets, isCenterUsedElsewhere }) {
   const settings = getDefaultSettings();
   let audioContext = null;
   let output = null;
@@ -116,9 +116,9 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
   // Called on every animation frame
   function updateBar() {
     const isPlaying = timer !== null;
-    const isHandleVisible = isPlaying || details.open;
+    const isHandleVisible = isPlaying || details.open || isCenterUsedElsewhere();
     centerHandle.update(isHandleVisible, isHandleVisible ? getFrame().center : null);
-    if (isHandleVisible) rebuildScoreIfNeeded();
+    if (isPlaying || details.open) rebuildScoreIfNeeded();
     if (!isPlaying) return;
     const heardTime = audioContext.currentTime - (audioContext.outputLatency || 0);
     const chunk = chunks.findLast(({ time }) => time <= heardTime);
@@ -176,11 +176,11 @@ export function createPolarPlayer({ scene, camera, canvas, container, getPositio
   details.append(summary, sliderContainer, flipLabel, resetFitButton, centerHint);
   container.append(playButton, details);
 
-  return { plotChanged: () => { scoreIsStale = true; }, updateBar };
+  return { plotChanged: () => { scoreIsStale = true; }, updateBar, getCenter: () => getFrame().center };
 }
 
 // These are separate from the createSlider() that MathJS code uses, because those generate all the points again when moved
-function createSlider(label, { min, max, step, start, format, toSetting }, onChange) {
+export function createSlider(label, { min, max, step, start, format, toSetting }, onChange) {
   const container = document.createElement('div');
   container.className = 'slider';
   const labelContainer = document.createElement('div');
