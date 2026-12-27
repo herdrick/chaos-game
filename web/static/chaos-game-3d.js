@@ -3,6 +3,7 @@ import { create, all } from 'https://cdn.jsdelivr.net/npm/mathjs@15/+esm';
 import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitControls.js';
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
+import { createSoundControls } from './sound-controls.js';
 import { createPolarPlayer } from './polar-player.js';
 import { createPlotPlayer, POINTS_PER_BATCH } from './plot-player.js';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
@@ -430,7 +431,7 @@ function generatePoints(debugMode, consumePoints) {
       }
       const pointsPositions = [];
       const pointsRawColors = [];
-      const endStep = Math.min(currentStep + (plotPlayer.isOn() ? POINTS_PER_BATCH : CHUNK_SIZE), steps);
+      const endStep = Math.min(currentStep + (plotPlayer.isPlaying() ? POINTS_PER_BATCH : CHUNK_SIZE), steps);
       for (let i = currentStep; i < endStep; i++) {
         let currentPointArray = null;
         writeToDOMCurrentOutput = [];
@@ -695,9 +696,9 @@ async function generateAndDraw(clearPoints = true) {
     try {
       // TODO: consider putting the progress indicator thing in drawPoints3D() to simplify this call to generatePoints()
       await generatePoints(debugMode, (progress, pointsPositions, pointsRawColors, defaultAlphaValue) => {
-        if (plotPlayer.isOn()) {
+        if (plotPlayer.isPlaying()) {
           toggleProgressIndicator(false); // this can go on for an hour, and the points can be seen to appear
-          return plotPlayer.play(pointsPositions, pointsRawColors, defaultAlphaValue, progress === 1);
+          return plotPlayer.addPoints(pointsPositions, pointsRawColors, defaultAlphaValue, progress === 1);
         }
         document.getElementById('progress-indicator').textContent =
           `Generating points... ${Math.round(progress * 100)}%`;
@@ -846,6 +847,7 @@ document.getElementById('stopBtn').addEventListener('click', function() {
   // Stop generation by incrementing the generation ID
   currentGenerationId++;
   plotPlayer.reset();
+  if (plotPlayer.isPlaying()) soundControls.stop();
   // Hide the progress indicator
   toggleProgressIndicator(false);
   // Show generate buttons, hide stop button
@@ -891,23 +893,25 @@ document.getElementById('scaffolding-toggle').addEventListener('change', (event)
 
 // Initialize everything
 initThreeJS();
+const soundControls = createSoundControls(document.getElementById('sound-controls'));
 polarPlayer = createPolarPlayer({
   scene,
   camera,
   canvas: renderer.domElement,
-  container: document.getElementById('polar-player'),
+  controls: soundControls,
   getPositionArrays: () => scene.children.filter(child => child instanceof THREE.Points).map(({ geometry }) => geometry.getAttribute('position').array.subarray(0, geometry.drawRange.count * 3)),
-  getTargets: () => math.matrix(targets).toArray(),
-  isCenterUsedElsewhere: () => plotPlayer.isOn()
+  getTargets: () => math.matrix(targets).toArray()
 });
 plotPlayer = createPlotPlayer({
   scene,
   camera,
-  container: document.getElementById('plot-player'),
+  controls: soundControls,
   getCenter: polarPlayer.getCenter,
   draw: ({ positions, colors, alpha }) => drawPoints3D(positions, colors, alpha, plottedMeshes),
-  onTurnedOn: () => generateFromButton(true)
+  startPlot: () => generateFromButton(true)
 });
+soundControls.players.sweep = polarPlayer;
+soundControls.players.plotted = plotPlayer;
 loadSharedCode();
 generateAndDraw();
 updateResetButtonVisibility();

@@ -258,35 +258,31 @@ label[for="initializationMathJSCode"] {
     margin-right: 0;
 }
 
-#polar-player,
-#plot-player {
+#sound-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 1em;
   max-width: 1000px;
   padding: 5px;
 }
 
-#polar-player details,
-#plot-player details {
-  flex-grow: 1;
+#sound-controls details {
+  flex: 1 1 300px;
 }
 
-#polar-player .polar-player-sliders,
-#plot-player .polar-player-sliders {
+#sound-controls .sound-sliders {
   display: flex;
   flex-wrap: wrap;
   gap: 0 25px;
   padding: 0 10px;
 }
 
-#polar-player .slider,
-#plot-player .slider {
+#sound-controls .slider {
   flex: 1 1 220px;
   width: auto;
 }
 
-#polar-player button,
-#plot-player button {
+#sound-controls button {
   white-space: nowrap;
 }

@@ -2,7 +2,7 @@
 // A point's distance from the center says how high the note is, and where it is on the screen says how far left or right.
 import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { createNoteMixer, midiToFrequency, RENDER_DELAY } from './polar-grains.js';
-import { createSlider, playChunk, midiToName, formatMilliseconds } from './polar-player.js';
+import { playChunk } from './polar-player.js';
 
 const LOOKAHEAD_SECONDS = 0.15; // how far ahead sound is rendered: enough for one chunk and one tick
 const TICK_MILLISECONDS = 50;
@@ -13,42 +13,30 @@ const LIT_SECONDS = 0.1; // how long a point stays lit up after it is plotted
 // tell from the first batch how far from the center the points of this plot are.
 export const POINTS_PER_BATCH = 2000;
 
-const SLIDERS = [
-  // Logarithmic, from 1 to 100,000
-  { key: 'pointsPerSecond', label: 'Points per second', min: 0, max: 5, step: 0.01, start: Math.log10(20), toSetting: v => Number((10 ** v).toPrecision(2)), format: v => v.toLocaleString() },
-  // Logarithmic, from about one sample (the shortest sound there is) to 1 second
-  { key: 'noteLength', label: 'Note length', min: Math.log10(0.00002), max: 0, step: 0.01, start: Math.log10(0.15), toSetting: v => 10 ** v, format: formatMilliseconds },
-  { key: 'lowestNote', label: 'Lowest note', min: 12, max: 108, step: 1, start: 45, format: midiToName },
-  { key: 'octaves', label: 'Octaves', min: 1, max: 10, step: 1, start: 4, format: v => v },
-  // How far from the center the range of octaves ends. Logarithmic. Its range and default follow the plot, see fitToPoints().
-  { key: 'fitDistance', label: 'Range ends at distance', min: 1, max: 4, step: 0.01, start: Math.log10(500), toSetting: v => Number((10 ** v).toPrecision(3)), format: v => v },
-  { key: 'volume', label: 'Volume', min: -40, max: 40, step: 1, start: 6, format: v => v + ' dB' },
-];
-
 // getCenter: returns the [x, y, z] that distances are measured from
 // draw: called with { positions, colors, alpha } when those points are heard
-// onTurnedOn: called when the user turns this on, to start a new plot
-export function createPlotPlayer({ scene, camera, container, getCenter, draw, onTurnedOn }) {
-  const settings = { lowInCenter: true };
+// startPlot: called to start a new plot when the user presses play
+export function createPlotPlayer({ scene, camera, controls, getCenter, draw, startPlot }) {
+  const { settings } = controls;
   let audioContext = null;
   let output = null;
-  let timer = null; // set while turned on
+  let timer = null; // set while playing
   let mixer = null;
   let nextSample = 0;
   let phase = 1; // how far along we are from one note to the next, from 0 to 1
   let batches = []; // points waiting to be played: { positions, colors, alpha, next }, where next is the first one not played yet
   let played = []; // points that have been rendered as sound but may not have been heard yet: { time, position, color, alpha }
+  let lastNoteTime = 0;
   let resolveWhen = null; // { isLast, resolve } of the generator that is waiting for its points to be played
   let isNewPlot = true;
-  let isFitDistancePicked = false;
   const lit = createLitPoints(scene);
 
-  const isOn = () => timer !== null;
+  const isPlaying = () => timer !== null;
   const countWaiting = () => batches.reduce((sum, batch) => sum + batch.positions.length - batch.next, 0);
 
   // Queues points to be played and drawn. The promise resolves when it is time for the next batch, or, for the last
   // batch, when everything has been heard.
-  function play(positions, colors, alpha, isLast) {
+  function addPoints(positions, colors, alpha, isLast) {
     if (isNewPlot) fitToPoints(positions);
     isNewPlot = false;
     batches.push({ positions, colors, alpha, next: 0 });
@@ -61,9 +49,10 @@ export function createPlotPlayer({ scene, camera, container, getCenter, draw, on
   function resolveIfReady() {
     if (!resolveWhen) return;
     const isReady = resolveWhen.isLast
-      ? countWaiting() === 0 && played.length === 0
+      ? countWaiting() === 0 && played.length === 0 && audioContext.currentTime > lastNoteTime + settings.noteLength
       : countWaiting() < POINTS_PER_BATCH / 2 + settings.pointsPerSecond * LOOKAHEAD_SECONDS;
-    if (isReady) letGeneratorContinue();
+    if (!isReady) return;
+    if (resolveWhen.isLast) controls.stop(); else letGeneratorContinue();
   }
 
   function letGeneratorContinue() {
@@ -85,15 +74,11 @@ export function createPlotPlayer({ scene, camera, container, getCenter, draw, on
     return Math.hypot(...[0, 1, 2].map(k => (position[k] ?? 0) - (center[k] ?? 0)));
   }
 
-  // Until the user picks a distance, the range of octaves covers 95% of the points, like the polar player's
+  // The range of octaves covers 95% of the points, like the polar player's
   function fitToPoints(positions) {
-    if (isFitDistancePicked) return;
     const center = getCenter();
     const distances = positions.map(position => getDistance(position, center)).filter(Number.isFinite).sort((a, b) => a - b);
-    const distance = distances[Math.floor((distances.length - 1) * 0.95)];
-    if (!distance) return;
-    const middle = Math.log10(distance);
-    sliders.fitDistance.updateOptions({ range: { min: middle - 1.3, max: middle + 1.3 }, start: middle }); // 1/20 to 20 times
+    controls.fitTo(distances[Math.floor((distances.length - 1) * 0.95)]);
   }
 
   function addNotes(adder, amplitude) {
@@ -117,7 +102,8 @@ export function createPlotPlayer({ scene, camera, container, getCenter, draw, on
         const pan = (Math.max(-1, Math.min(1, rightward)) + 1) * Math.PI / 4;
         adder.add(RENDER_DELAY + Math.floor(sample), 2 * Math.PI * frequency / sampleRate, amplitude * Math.SQRT2 * Math.cos(pan), amplitude * Math.SQRT2 * Math.sin(pan));
       }
-      played.push({ time: (nextSample + RENDER_DELAY + sample) / sampleRate, position, color: batch.colors[batch.next], alpha: batch.alpha });
+      lastNoteTime = (nextSample + RENDER_DELAY + sample) / sampleRate;
+      played.push({ time: lastNoteTime, position, color: batch.colors[batch.next], alpha: batch.alpha });
       batch.next++;
       if (batch.next === batch.positions.length) batches.shift();
       sample += 1 / pointsPerSample;
@@ -151,7 +137,7 @@ export function createPlotPlayer({ scene, camera, container, getCenter, draw, on
 
   // Called on every animation frame. Draws the points that have been heard since the last one.
   function update() {
-    if (!isOn()) return;
+    if (!isPlaying()) return;
     const heardTime = audioContext.currentTime - (audioContext.outputLatency || 0);
     let count = played.findIndex(({ time }) => time > heardTime);
     if (count === -1) count = played.length;
@@ -162,7 +148,7 @@ export function createPlotPlayer({ scene, camera, container, getCenter, draw, on
     resolveIfReady();
   }
 
-  function turnOn() {
+  function play() {
     audioContext ??= new AudioContext();
     audioContext.resume();
     output = audioContext.createGain();
@@ -170,11 +156,11 @@ export function createPlotPlayer({ scene, camera, container, getCenter, draw, on
     mixer = createNoteMixer(audioContext.sampleRate);
     nextSample = Math.ceil((audioContext.currentTime + 0.1) * audioContext.sampleRate);
     timer = setInterval(renderAhead, TICK_MILLISECONDS);
-    onTurnedOn();
+    startPlot();
   }
 
   // The points that were waiting are drawn at once, and the generator carries on without sound
-  function turnOff() {
+  function stop() {
     clearInterval(timer);
     timer = null;
     output.disconnect();
@@ -184,39 +170,7 @@ export function createPlotPlayer({ scene, camera, container, getCenter, draw, on
     reset();
   }
 
-  // ---- controls ----
-  const toggleLabel = document.createElement('label');
-  const toggle = document.createElement('input');
-  toggle.type = 'checkbox';
-  toggle.id = 'playWhilePlottingToggle';
-  toggle.autocomplete = 'off'; // browsers would restore it after a reload, when sound can't start yet
-  toggle.addEventListener('change', () => (toggle.checked ? turnOn() : turnOff()));
-  toggleLabel.title = 'Slow the plotting down and play every point as it appears';
-  toggleLabel.append(toggle, ' Play points as they\'re plotted');
-
-  const details = document.createElement('details');
-  const summary = document.createElement('summary');
-  summary.textContent = 'Plotting sound settings';
-  const sliderContainer = document.createElement('div');
-  sliderContainer.className = 'polar-player-sliders';
-  const sliders = {};
-  for (const { key, label, min, max, step, start, format, toSetting = v => v } of SLIDERS) {
-    const { element, slider } = createSlider(label, { min, max, step, start, format, toSetting }, value => { settings[key] = value; });
-    sliderContainer.append(element);
-    sliders[key] = slider;
-  }
-  sliders.fitDistance.on('slide', () => { isFitDistancePicked = true; }); // only when the user moves it
-  const flipLabel = document.createElement('label');
-  const flip = document.createElement('input');
-  flip.type = 'checkbox';
-  flip.checked = settings.lowInCenter;
-  flip.autocomplete = 'off';
-  flip.addEventListener('change', () => { settings.lowInCenter = flip.checked; });
-  flipLabel.append(flip, ' Lowest note in the center');
-  details.append(summary, sliderContainer, flipLabel);
-  container.append(toggleLabel, details);
-
-  return { isOn, play, reset, update };
+  return { play, stop, isPlaying, addPoints, reset, update };
 }
 
 // The points that were just plotted, drawn bigger and in red
