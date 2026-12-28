@@ -259,10 +259,15 @@ function updateResetButtonVisibility() {
     }
 }
 
+// For text that goes into HTML. Error messages can quote the user's code, which may come from someone else's share link.
+function escapeHTML(text) {
+  return String(text).replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
+}
+
 function handleMathJSExpressionsError(error) {
   if (error instanceof TextNotLoadedYet) throw error;
   const errorDiv = document.getElementById('errorMessage');
-  errorDiv.innerHTML = `<span>${error.name}: ${error.message}.<br/><br/><i>for details, enable debug mode and try again</i></span>`;
+  errorDiv.innerHTML = `<span>${escapeHTML(error.name)}: ${escapeHTML(error.message)}.<br/><br/><i>for details, enable debug mode and try again</i></span>`;
   throw error;
 }
 
@@ -348,19 +353,19 @@ function createTargetMeshes() {
 }
 
 function highlightErrorCharacter(expression, error) {
-  let highlightedExpression = expression;
+  let highlightedExpression = escapeHTML(expression);
   const charMatch = error.message.match(/\(char (\d+)\)/);
   if (charMatch) {
     const charPos = parseInt(charMatch[1]) - 1;
     if (charPos === expression.length) {
-      highlightedExpression = expression +
+      highlightedExpression = escapeHTML(expression) +
         '<span class="error-highlight"> </span>';
     } else {
-      highlightedExpression = expression.slice(0, charPos) +
+      highlightedExpression = escapeHTML(expression.slice(0, charPos)) +
         '<span class="error-highlight">' +
-        expression[charPos] +
+        escapeHTML(expression[charPos]) +
         '</span>' +
-        expression.slice(charPos + 1);
+        escapeHTML(expression.slice(charPos + 1));
     }
   }
   return highlightedExpression;
@@ -492,8 +497,8 @@ function generatePoints(debugMode, consumePoints) {
             errorDiv.innerHTML = `
               <span>Error in initialization code at line ${index+1}:</span>
               <pre class="error-message">${highlightedExpression}</pre>
-              <span>${error.name}: ${error.message}</span>
-              <pre class="error-stack">${error.stack}</pre>`;
+              <span>${escapeHTML(error.name)}: ${escapeHTML(error.message)}</span>
+              <pre class="error-stack">${escapeHTML(error.stack)}</pre>`;
             throw error;
           }
         }
@@ -573,8 +578,8 @@ function generatePoints(debugMode, consumePoints) {
               errorDiv.innerHTML = `
                 <span>Error in the 'Code to calculate the next point' at line ${index+1}:</span>
                 <pre class="error-message">${highlightedExpression}</pre>
-                <span>${error.name}: ${error.message}</span>
-                <pre class="error-stack">${error.stack}</pre>`;
+                <span>${escapeHTML(error.name)}: ${escapeHTML(error.message)}</span>
+                <pre class="error-stack">${escapeHTML(error.stack)}</pre>`;
               throw error;
             }
           }
