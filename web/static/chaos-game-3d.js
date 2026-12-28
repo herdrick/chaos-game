@@ -744,11 +744,30 @@ function generateShareableLink() {
     }
   };
 
+  return buildShareUrl(shareData);
+}
+
+function buildShareUrl(shareData) {
   const encodedData = encodeURIComponent(btoa(JSON.stringify(shareData)));
   const baseUrl = window.location.origin + window.location.pathname;
-  const shareUrl = `${baseUrl}?code=${encodedData}`;
+  return `${baseUrl}?code=${encodedData}`;
+}
 
-  return shareUrl;
+// Put a "try it" link on every example. It is a share link holding the example's init code and next point code.
+function addTryItLinks() {
+  // defaultValue is the code written in the HTML, even after a share link or the user has replaced it
+  const defaultInitCode = document.getElementById('initializationMathJSCode').defaultValue;
+
+  for (const example of document.querySelectorAll('pre.codeExample')) {
+    // Examples without these spans are next point code only, and run with the default init code
+    const initCode = example.querySelector('.exampleInitCode')?.textContent ?? defaultInitCode;
+    const mainCode = (example.querySelector('.exampleMainCode') ?? example).textContent;
+
+    const link = document.createElement('a');
+    link.href = buildShareUrl({ initCode, mainCode });
+    link.textContent = 'try it';
+    example.before(link);
+  }
 }
 
 async function copyToClipboard(text) {
@@ -893,6 +912,7 @@ document.getElementById('scaffolding-toggle').addEventListener('change', (event)
 
 // Initialize everything
 initThreeJS();
+addTryItLinks();
 loadSharedCode();
 generateAndDraw();
 updateResetButtonVisibility();
