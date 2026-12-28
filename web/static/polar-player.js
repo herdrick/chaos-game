@@ -18,7 +18,7 @@ export function playChunk(audioContext, output, channels, startSample) {
   source.start(startSample / audioContext.sampleRate);
 }
 
-export function createPolarPlayer({ scene, getCamera, canvas, controls, getPositionArrays, getTargets }) {
+export function createPolarPlayer({ scene, getCamera, canvas, controls, getClouds, getTargets }) {
   const { settings } = controls;
   let audioContext = null;
   let output = null;
@@ -33,7 +33,7 @@ export function createPolarPlayer({ scene, getCamera, canvas, controls, getPosit
   const centerHandle = createCenterHandle({ scene, getCamera, canvas, onDrag: center => {
     movedCenter = center;
     scoreIsStale = true;
-    resetCenterButton.style.visibility = 'visible';
+    resetCenterButton.style.visibility = 'inherit';
   } });
 
   function getFrame() {
@@ -44,7 +44,7 @@ export function createPolarPlayer({ scene, getCamera, canvas, controls, getPosit
   function rebuildScoreIfNeeded() {
     if (!scoreIsStale) return;
     const frame = getFrame();
-    score = buildScore(getPositionArrays(), frame);
+    score = buildScore(getClouds(), frame);
     scoreIsStale = false;
     bar.setScore(frame, score);
     controls.fitTo(score.distanceOf95Percent); // follows the plot closely, but strays don't stretch it unless there are a lot of them
@@ -56,7 +56,7 @@ export function createPolarPlayer({ scene, getCamera, canvas, controls, getPosit
     const now = audioContext.currentTime;
     if (nextSample < now * sampleRate) nextSample = Math.ceil((now + 0.02) * sampleRate); // the page was too busy to keep up: carry on from here
     while (nextSample < (now + LOOKAHEAD_SECONDS) * sampleRate) {
-      chunks.push({ time: (nextSample + RENDER_DELAY) / sampleRate, turn: renderer.getTurn(), turnsPerSecond: 1 / settings.secondsPerSweep });
+      chunks.push({ time: (nextSample + RENDER_DELAY) / sampleRate, turn: renderer.getTurn(), turnsPerSecond: 1 / settings.sweepDuration });
       playChunk(audioContext, output, renderer.render(score, settings, CHUNK_SAMPLES), nextSample);
       nextSample += CHUNK_SAMPLES;
     }
@@ -85,18 +85,18 @@ export function createPolarPlayer({ scene, getCamera, canvas, controls, getPosit
   // Called on every animation frame
   function updateBar() {
     const isPlaying = timer !== null;
-    const isHandleVisible = controls.isPlaying() || controls.details.open;
+    const isHandleVisible = controls.isPlaying();
+    centerHint.style.visibility = isHandleVisible ? 'visible' : 'hidden';
     centerHandle.update(isHandleVisible, isHandleVisible ? getFrame().center : null);
-    if (isHandleVisible && settings.order === 'sweep') rebuildScoreIfNeeded();
     if (!isPlaying) return;
     const heardTime = audioContext.currentTime - (audioContext.outputLatency || 0);
     const chunk = chunks.findLast(({ time }) => time <= heardTime);
     if (!chunk) return;
-    bar.show(getFrame().center, settings.fitDistance, (chunk.turn + (heardTime - chunk.time) * chunk.turnsPerSecond) % 1, LIT_SECONDS * chunk.turnsPerSecond);
+    bar.show(getFrame().center, settings.pitchRangeDistance, (chunk.turn + (heardTime - chunk.time) * chunk.turnsPerSecond) % 1, LIT_SECONDS * chunk.turnsPerSecond);
   }
 
   // ---- controls ----
-  const centerHint = document.createElement('div');
+  const centerHint = document.createElement('small');
   centerHint.textContent = 'Drag the orange dot in the plot to move the center. ';
   const resetCenterButton = document.createElement('button');
   resetCenterButton.textContent = 'Reset center';
@@ -107,7 +107,7 @@ export function createPolarPlayer({ scene, getCamera, canvas, controls, getPosit
     resetCenterButton.style.visibility = 'hidden';
   });
   centerHint.append(resetCenterButton);
-  controls.details.append(centerHint);
+  controls.container.append(centerHint);
 
   return { play, stop, plotChanged: () => { scoreIsStale = true; }, updateBar, getCenter: () => getFrame().center };
 }

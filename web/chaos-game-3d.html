@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Play around with the 3D chaos game</title>
-  <link rel="stylesheet" href="static/chaos-game.css?v=a82c764f0033">
+  <link rel="stylesheet" href="static/chaos-game.css?v=05e22a7">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@14.6.3/distribute/nouislider.min.css">
   <script src="https://cdn.jsdelivr.net/npm/nouislider@14.6.3/distribute/nouislider.min.js"></script>
 </head>
@@ -27,11 +27,24 @@
 <div id="progress-indicator"></div>
 
   <div id="threejs-container">
-    <button id="resetCameraBtn" aria-label="Reset camera view" title="Reset camera view">⟲</button>
     <div id="controls3d">
-      <strong>3D Controls:</strong><br>
-      <input type="checkbox" id="scaffolding-toggle" checked>
-      <label for="scaffolding-toggle">Show scaffolding</label><br>
+      <label id="scaffolding-control" title="Show the axes, the targets and the mouse help">
+        <input type="checkbox" id="scaffolding-toggle" checked>
+        Show scaffolding
+      </label>
+      <button id="resetCameraBtn" aria-label="Reset camera" title="Reset camera">&#x21ba;</button>
+      <button id="perspectiveCameraBtn" class="camera-mode-btn active" aria-label="Perspective camera" title="Perspective camera">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
+          <polygon points="3,2 13,2 15.5,14 0.5,14"/>
+        </svg>
+      </button>
+      <button id="orthographicCameraBtn" class="camera-mode-btn" aria-label="Orthographic camera" title="Orthographic camera">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
+          <rect x="2" y="2" width="12" height="12"/>
+        </svg>
+      </button>
+    </div>
+    <div id="mouse-help">
       • Orbit: Left click + drag<br>
       • Zoom: Mouse wheel<br>
       • Pan: Right click + drag
@@ -75,7 +88,7 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
       <strong>write()</strong>&nbsp;&nbsp;&nbsp;Write text to the page. Example: <code>write("currentPoint:", currentPoint)</code>
     </li>
     <li>
-      <strong>Advanced use of <code>createSlider()</code></strong>&nbsp;&nbsp;&nbsp;Optionally you can specifiy a 5th parameter which, when <code>false</code>, prevents the existing points from being cleared when the user slides the slider. Example: <code>rotation = createSlider("rotation", 0, pi*2, 0, false)</code>. You can also pass arbitrary arguments to <a href="https://refreshless.com/nouislider/">noUiSlider.create()</a> by using a Javascript object as the 5th parameter, like <code>{step: 0.01}</code> to set a custom step increment.
+      <strong>Advanced use of <code>createSlider()</code></strong>&nbsp;&nbsp;&nbsp;Normally, sliding a slider starts a new plot. Optionally you can specify a 5th parameter which, when <code>false</code>, prevents that: the slider then only changes the value. If points are still being plotted, the rest of them use the new value. Example: <code>rotation = createSlider("rotation", 0, pi*2, 0, false)</code>. You can also pass arbitrary arguments to <a href="https://refreshless.com/nouislider/">noUiSlider.create()</a> by using a Javascript object as the 5th parameter, like <code>{step: 0.01}</code> to set a custom step increment.
     </li>
     <li>
       <strong>Saving data for the next iteration</strong>&nbsp;&nbsp;&nbsp;Variables set in one iteration are available in subsequent iterations. See "Avoid previous target" in the advanced examples, below.
@@ -93,7 +106,32 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
       <strong>approximateEquidistantPointsOnSphere(count, dimensions)</strong>&nbsp;&nbsp;&nbsp;Returns a matrix of <code>count</code> points, one per row, spread as evenly as possible around a sphere of radius 1 (you'll probably want to scale that) centered on the origin. The spacing is exact for some counts, such as 4, 6, 8, and 12 in 3D, and approximate for most others. Example, for the initialization code: <code>targetPoints = approximateEquidistantPointsOnSphere(10, 3) * 500</code>.
     </li>
     <li>
-      <strong>nextPointColor</strong>&nbsp;&nbsp;&nbsp;If you set this variable to, ex. <a href="https://en.wikipedia.org/wiki/RGB_color_model">[255, 0, 0]</a>, the next point will be plotted in red. Example: <code>nextPointColor = [111, 200, 15]</code>. You can optionally add a fourth element, the opacity (aka alpha), a number between 0 and 1. Example: <code>nextPointColor = [111, 200, 15, 0.3]</code>. The default opacity is 1.0.
+      <strong>nextPointColor</strong>&nbsp;&nbsp;&nbsp;If you set this variable to an RGB color, ex. <code>[255, 0, 0]</code>, the next point will be plotted in red. Example: <code>nextPointColor = [111, 200, 15]</code>. You can optionally add a fourth element, the opacity (aka alpha), a number between 0 and 1. Example: <code>nextPointColor = [111, 200, 15, 0.3]</code>. The default opacity is 1.0.
+    </li>
+    <li>
+      <strong>createPlayButton()</strong>&nbsp;&nbsp;&nbsp;Put a button on the page that plays the points as sound, one tone per point. Without one, there is no sound. Example, for the initialization code: <code>createPlayButton("Play", "plotted")</code>. The first parameter is the text on the button. The second is the order to play the points in: <code>"plotted"</code> starts a new plot and plays each point as it appears, and <code>"sweep"</code> plays the points that are already there, as a bar sweeps around the plot and hits them. While it plays, you can drag the orange dot, which is the center that distances are measured from.
+    </li>
+    <li>
+      <strong>Sound settings</strong>&nbsp;&nbsp;&nbsp;Set any of these variables in the initialization code. With a slider that has <code>false</code> as its 5th parameter, you can change them while the sound plays.
+      <ul>
+        <li><code>pointsPerSecond</code>: for the order <code>"plotted"</code>. Default: 20.</li>
+        <li><code>sweepDuration</code>: how many seconds one turn of the bar takes, for the order <code>"sweep"</code>. Default: 12.</li>
+        <li><code>toneDuration</code>: in seconds. Default: 0.15 for <code>"plotted"</code> and 0.005 for <code>"sweep"</code>.</li>
+        <li><code>lowestPitch</code>: in Hz. Default: 110.</li>
+        <li><code>octaves</code>: how many octaves above the lowest pitch the range goes. Default: 4.</li>
+        <li><code>pitchRangeDistance</code>: how far from the center the range of octaves ends. Points farther out go on past it. By default, 95% of the points are within the range.</li>
+        <li><code>lowestPitchInCenter</code>: set this to <code>false</code> to have the highest pitch in the center instead.</li>
+        <li><code>volume</code>: in decibels. Default: 6 for <code>"plotted"</code> and 0 for <code>"sweep"</code>.</li>
+      </ul>
+    </li>
+    <li>
+      <strong>nextPointPitch</strong>&nbsp;&nbsp;&nbsp;The pitch of a point normally follows from its distance from the center. If you set this variable, the next point is played at this pitch, in Hz, instead. 0 is silent. Like the color, it stays the same for the points after that until you set it again. Example: <code>nextPointPitch = 440</code>.
+    </li>
+    <li>
+      <strong>noteToHz()</strong>&nbsp;&nbsp;&nbsp;Returns the pitch of a note in Hz. Example: <code>lowestPitch = noteToHz("A2")</code>. Sharps and flats are written like <code>"C#4"</code> and <code>"Bb3"</code>.
+    </li>
+    <li>
+      <strong>fetchText()</strong>&nbsp;&nbsp;&nbsp;Returns the text at a URL, for the initialization code. The site has to allow other sites to read it, like raw.githubusercontent.com does. Example: <code>data = fetchText("https://...")</code>. Optionally you can specify a <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions">regular expression</a> as a 2nd parameter, to get only the parts of the text that match it, joined together. In it, <code>^</code> and <code>$</code> are the start and end of a line. See "Chaos game that follows DNA" in the advanced examples, below.
     </li>
   </ul>
   <div class="advanced-examples">
@@ -101,16 +139,16 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
     Advanced example - Avoid previous target:
     <pre class="codeExample">
 # IMPORTANT! Put these lines in the "Initialization code" pane.
-currentPoint = [100, 100, 100]  # arbitrary starting point
+<span class="exampleInitCode">currentPoint = [100, 100, 100]  # arbitrary starting point
 targetsCount = createSlider("Targets", 1, 16, 4, {step: 1, display: "inline"})
 pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
 opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
 previousTarget = -1  # start with a non-existing target
-howFar = createSlider("How far to go toward the target", -2, 1.4, 0.5)
+howFar = createSlider("How far to go toward the target", -2, 1.4, 0.5)</span>
 
 # Put the rest of the code in the main pane
 
-# Get all possible indices except the target we used in the last iteration
+<span class="exampleMainCode"># Get all possible indices except the target we used in the last iteration
 possibleTargetIndices = math.range(1, targetPointsLength+1)
 possibleTargetIndices = possibleTargetIndices[possibleTargetIndices != previousTarget]
 
@@ -119,65 +157,91 @@ nextTarget = targetPoints[nextTargetIndex, :]
 nextPoint = currentPoint + (nextTarget - currentPoint) * howFar
 
 # Store current target for next iteration
-previousTarget = nextTargetIndex</pre>
+previousTarget = nextTargetIndex</span></pre>
   </div>
   <div class="codeBlock">
     Advanced example - The Corcoran Attractor:
     <pre class="codeExample">
 # Put this chunk in the "Initialization code" pane.
-currentPoint = [100, 100, 100]  # arbitrary starting point
+<span class="exampleInitCode">currentPoint = [100, 100, 100]  # arbitrary starting point
 targetsCount = createSlider("Targets", 1, 16, 6, {step: 1, display: "inline"})
 pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
 opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
 phaseOffset = createSlider("Phase offset", 0, 2*math.pi, 5/2)
 amplitude = createSlider("Amplitude", -3/2, 4, 1/2, {display: "inline"})
-bias = createSlider("Bias", -1, 7/4, 1/2, {display: "inline"})
+bias = createSlider("Bias", -1, 7/4, 1/2, {display: "inline"})</span>
 
 # Put the rest of the code in the main pane
-nextTargetIndex = math.randomInt(1, targetPointsLength+1)
+<span class="exampleMainCode">nextTargetIndex = math.randomInt(1, targetPointsLength+1)
 nextTarget = targetPoints[nextTargetIndex, :]
 displacementFactors = math.matrix([math.sin(nextTarget[2] + phaseOffset) * amplitude + bias,   math.sin(nextTarget[1] + phaseOffset) * amplitude + bias, math.sin(nextTarget[3] + phaseOffset) * amplitude + bias])
 # Apply the factors to the displacement
 displacementToTarget = nextTarget - currentPoint
-nextPoint = currentPoint + math.dotMultiply(displacementToTarget, displacementFactors)
+nextPoint = currentPoint + math.dotMultiply(displacementToTarget, displacementFactors)</span>
 </pre>
   </div>
   <div class="codeBlock">
-    Advanced example - Chaos game without the chance: <a class="openExample" target="_blank">open it</a><br>
-    The order of the targets never repeats, but only a small part of the fractal is ever visited. About the <a href="https://en.wikipedia.org/wiki/Thue%E2%80%93Morse_sequence">Thue-Morse sequence</a>. To hear it as points are plotted, try 8 points per second.
-    <br>Initialization code:
-    <pre class="codeExample initializationExample">
-currentPoint = [0, 0, 0]
+    Advanced example - Play the points with a sweeping bar: The default chaos game, played by a bar that sweeps around the plot.
+    <pre class="codeExample">
+# Put this chunk in the "Initialization code" pane.
+<span class="exampleInitCode">currentPoint = [100, 100, 100]  # arbitrary starting point
 targetsCount = createSlider("Targets", 1, 16, 4, {step: 1, display: "inline"})
 pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
 opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
 howFar = createSlider("How far to go toward the target", 0, 1.4, 0.5)
-n = 0</pre>
-    Code to calculate the next point:
-    <pre class="codeExample nextPointExample">
-# instead of picking a random target: write n in binary and count the ones
+
+createPlayButton("Play", "sweep")
+sweepDuration = createSlider("Sweep duration (seconds)", 0.1, 60, 12, false)
+toneDuration = createSlider("Tone duration (milliseconds)", 0.1, 200, 5, false) / 1000
+lowestPitch = createSlider("Lowest pitch (Hz)", 20, 1000, 110, false)
+octaves = createSlider("Octaves", 1, 10, 4, false)
+volume = createSlider("Volume (dB)", -40, 40, 0, false)</span>
+
+# Put the rest of the code in the main pane
+<span class="exampleMainCode">nextTargetIndex = randomInt(1, targetPointsLength + 1)
+nextTarget = targetPoints[nextTargetIndex, :]
+nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</span></pre>
+  </div>
+  <div class="codeBlock">
+    Advanced example - Chaos game without the chance: The order of the targets never repeats, but only a small part of the fractal is ever visited. About the <a href="https://en.wikipedia.org/wiki/Thue%E2%80%93Morse_sequence">Thue-Morse sequence</a>.
+    <pre class="codeExample">
+# Put this chunk in the "Initialization code" pane.
+<span class="exampleInitCode">currentPoint = [0, 0, 0]
+targetsCount = createSlider("Targets", 1, 16, 4, {step: 1, display: "inline"})
+pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
+opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
+howFar = createSlider("How far to go toward the target", 0, 1.4, 0.5)
+n = 0
+
+createPlayButton("Play", "plotted")
+pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)</span>
+
+# Put the rest of the code in the main pane
+<span class="exampleMainCode"># instead of picking a random target: write n in binary and count the ones
 n = n + 1
 ones(k) = k == 0 ? 0 : mod(k, 2) + ones(floor(k / 2))
 nextTargetIndex = mod(ones(n), targetPointsLength) + 1
 
 nextTarget = targetPoints[nextTargetIndex, :]
-nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</pre>
+nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</span></pre>
   </div>
   <div class="codeBlock">
-    Advanced example - Chaos game that counts: <a class="openExample" target="_blank">open it</a><br>
-    No chance here either, but this one does visit the whole fractal. About the <a href="https://en.wikipedia.org/wiki/Champernowne_constant">Champernowne sequence</a>. To hear it as points are plotted, try 8 points per second.
-    <br>Initialization code:
-    <pre class="codeExample initializationExample">
-currentPoint = [0, 0, 0]
+    Advanced example - Chaos game that counts: No chance here either, but this one does visit the whole fractal. About the <a href="https://en.wikipedia.org/wiki/Champernowne_constant">Champernowne sequence</a>.
+    <pre class="codeExample">
+# Put this chunk in the "Initialization code" pane.
+<span class="exampleInitCode">currentPoint = [0, 0, 0]
 targetsCount = createSlider("Targets", 2, 16, 4, {step: 1, display: "inline"})
 pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
 opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
 howFar = createSlider("How far to go toward the target", 0, 1.4, 0.5)
 n = 0
-place = 0</pre>
-    Code to calculate the next point:
-    <pre class="codeExample nextPointExample">
-# instead of picking a random target: count 1, 2, 3... in base 4 (or however many targets there are),
+place = 0
+
+createPlayButton("Play", "plotted")
+pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)</span>
+
+# Put the rest of the code in the main pane
+<span class="exampleMainCode"># instead of picking a random target: count 1, 2, 3... in base 4 (or however many targets there are),
 # and go through the digits of each number from left to right. Digit 0 is the first target, 1 the second, and so on.
 base = targetPointsLength
 highestPlace(k) = k &lt; base ? 1 : base * highestPlace(floor(k / base))
@@ -187,110 +251,153 @@ digit = mod(floor(n / place), base)
 place = floor(place / base)                 # one digit to the right, or 0 after the last one
 
 nextTarget = targetPoints[digit + 1, :]
-nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</pre>
+nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</span></pre>
   </div>
   <div class="codeBlock">
-    Advanced example - Slow chaos game: <a class="openExample" target="_blank">open it</a><br>
-    Small steps, and it rarely switches to another target. To hear it as points are plotted, try 100 points per second.
-    <br>Initialization code:
-    <pre class="codeExample initializationExample">
+    Advanced example - Chaos game that follows DNA: Each letter of the human mitochondrial genome is a target and a pitch. About the <a href="https://en.wikipedia.org/wiki/Chaos_game">chaos game</a>.
+    <pre class="codeExample">
+# Put this chunk in the "Initialization code" pane.
+<span class="exampleInitCode"># Loads a file of DNA. The second parameter keeps only the lines that have nothing but these letters.
+dna = fetchText("https://raw.githubusercontent.com/NBISweden/GenErode/f0d507ea53718ae2a851c3ac9ed3a9522963f9d1/data/mitogenomes/human_NC_012920.fasta", "^[ACGTN]+$")
+dnaLength = size(dna)[1]
+targetOf = {A: 1, C: 2, G: 3, T: 4}
+pitchOf = {A: noteToHz("A3"), C: noteToHz("C4"), G: noteToHz("G4"), T: noteToHz("D5")}
 currentPoint = [0, 0, 0]
+pointsCount = createSlider("Points", 0, 300000, 16569, {step: 1, display: "inline"})
+opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
+howFar = createSlider("How far to go toward the target", 0, 1.4, 0.5)
+n = 0
+
+createPlayButton("Play", "plotted")
+pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)</span>
+
+# Put the rest of the code in the main pane
+<span class="exampleMainCode">letter = dna[mod(n, dnaLength) + 1]  # starts over at the end
+n = n + 1
+isKnown = hasKey(targetOf, letter)  # an N in the file is a letter that isn't there
+nextTarget = isKnown ? targetPoints[targetOf[letter], :] : currentPoint
+nextPoint = currentPoint + (nextTarget - currentPoint) * howFar
+nextPointPitch = isKnown ? pitchOf[letter] : 0</span></pre>
+  </div>
+  <div class="codeBlock">
+    Advanced example - Slow chaos game: Small steps, and it rarely switches to another target.
+    <pre class="codeExample">
+# Put this chunk in the "Initialization code" pane.
+<span class="exampleInitCode">currentPoint = [0, 0, 0]
 targetsCount = createSlider("Targets", 1, 16, 4, {step: 1, display: "inline"})
 pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
 opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
 howFar = createSlider("How far to go toward the target", 0, 1.4, 0.05)
 switching = createSlider("Chance of switching target", 0, 1, 0.03)
-nextTargetIndex = 1</pre>
-    Code to calculate the next point:
-    <pre class="codeExample nextPointExample">
-# keep going toward the same target, and only now and then pick another
+nextTargetIndex = 1
+
+createPlayButton("Play", "plotted")
+pointsPerSecond = createSlider("Points per second", 1, 1000, 100, false)
+toneDuration = 0.1  # seconds
+volume = 0  # dB</span>
+
+# Put the rest of the code in the main pane
+<span class="exampleMainCode"># keep going toward the same target, and only now and then pick another
 nextTargetIndex = random() &lt; switching ? randomInt(1, targetPointsLength + 1) : nextTargetIndex
 nextTarget = targetPoints[nextTargetIndex, :]
-nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</pre>
+nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</span></pre>
   </div>
   <div class="codeBlock">
-    Advanced example - Dragon curve, in order: <a class="openExample" target="_blank">open it</a><br>
-    A fractal that is walked from one end to the other. About the <a href="https://en.wikipedia.org/wiki/Dragon_curve">dragon curve</a>. To hear it as points are plotted, try 12 points per second.
-    <br>Initialization code:
-    <pre class="codeExample initializationExample">
-targetPoints = [[0, 0, 0]]
+    Advanced example - Dragon curve, in order: A fractal that is walked from one end to the other. About the <a href="https://en.wikipedia.org/wiki/Dragon_curve">dragon curve</a>.
+    <pre class="codeExample">
+# Put this chunk in the "Initialization code" pane.
+<span class="exampleInitCode">targetPoints = [[0, 0, 0]]
 currentPoint = [0, 0, 0]
 pointsCount = createSlider("Points", 0, 300000, 4096, {step: 1, display: "inline"})
 opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
 stepSize = createSlider("Step", 1, 40, 10, {step: 1})
 direction = [1, 0, 0]
-n = 0</pre>
-    Code to calculate the next point:
-    <pre class="codeExample nextPointExample">
-# walk one step, then turn left or right, like a strip of paper that was folded in half again and again
+n = 0
+
+createPlayButton("Play", "plotted")
+pointsPerSecond = createSlider("Points per second", 1, 1000, 12, false)</span>
+
+# Put the rest of the code in the main pane
+<span class="exampleMainCode"># walk one step, then turn left or right, like a strip of paper that was folded in half again and again
 n = n + 1
 nextPoint = currentPoint + direction * stepSize
 isRight = bitAnd(leftShift(bitAnd(n, -n), 1), n) != 0
-direction = isRight ? [direction[2], -direction[1], 0] : [-direction[2], direction[1], 0]</pre>
+direction = isRight ? [direction[2], -direction[1], 0] : [-direction[2], direction[1], 0]</span></pre>
   </div>
   <div class="codeBlock">
-    Advanced example - Lorenz attractor: <a class="openExample" target="_blank">open it</a><br>
-    About the <a href="https://en.wikipedia.org/wiki/Lorenz_system">Lorenz system</a>. To hear it as points are plotted, try 100 points per second.
-    <br>Initialization code:
-    <pre class="codeExample initializationExample">
-targetPoints = [[0, 0, 0]]
+    Advanced example - Lorenz attractor: About the <a href="https://en.wikipedia.org/wiki/Lorenz_system">Lorenz system</a>.
+    <pre class="codeExample">
+# Put this chunk in the "Initialization code" pane.
+<span class="exampleInitCode">targetPoints = [[0, 0, 0]]
 pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
 opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
 rho = createSlider("rho", 0, 60, 28)
-timeStep = createSlider("Time step", 0.01, 0.03, 0.01, {step: 0.01})
+timeStep = createSlider("Time step", 0.001, 0.03, 0.01, {step: 0.001})
 scale = 15
 p = [1, 1, 20]
-currentPoint = [p[1], p[2], p[3] - 25] * scale</pre>
-    Code to calculate the next point:
-    <pre class="codeExample nextPointExample">
-# follow the flow for one small step
+currentPoint = [p[1], p[2], p[3] - 25] * scale
+
+createPlayButton("Play", "plotted")
+pointsPerSecond = createSlider("Points per second", 1, 1000, 100, false)
+toneDuration = 0.1  # seconds
+volume = 0  # dB</span>
+
+# Put the rest of the code in the main pane
+<span class="exampleMainCode"># follow the flow for one small step
 dx = 10 * (p[2] - p[1])
 dy = p[1] * (rho - p[3]) - p[2]
 dz = p[1] * p[2] - 8/3 * p[3]
 p = p + [dx, dy, dz] * timeStep
-nextPoint = [p[1], p[2], p[3] - 25] * scale</pre>
+nextPoint = [p[1], p[2], p[3] - 25] * scale</span></pre>
   </div>
   <div class="codeBlock">
-    Advanced example - Rössler attractor: <a class="openExample" target="_blank">open it</a><br>
-    About the <a href="https://en.wikipedia.org/wiki/R%C3%B6ssler_attractor">Rössler attractor</a>. To hear it as points are plotted, try 100 points per second and 2 octaves.
-    <br>Initialization code:
-    <pre class="codeExample initializationExample">
-targetPoints = [[0, 0, 0]]
+    Advanced example - Rössler attractor: About the <a href="https://en.wikipedia.org/wiki/R%C3%B6ssler_attractor">Rössler attractor</a>.
+    <pre class="codeExample">
+# Put this chunk in the "Initialization code" pane.
+<span class="exampleInitCode">targetPoints = [[0, 0, 0]]
 pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
 opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
 c = createSlider("c", 2, 12, 5.7, {step: 0.1})
-timeStep = createSlider("Time step", 0.01, 0.1, 0.05, {step: 0.01})
+timeStep = createSlider("Time step", 0.005, 0.1, 0.05, {step: 0.005})
 scale = 35
 p = [1, 1, 0]
-currentPoint = p * scale</pre>
-    Code to calculate the next point:
-    <pre class="codeExample nextPointExample">
-# follow the flow for one small step
+currentPoint = p * scale
+
+createPlayButton("Play", "plotted")
+pointsPerSecond = createSlider("Points per second", 1, 1000, 100, false)
+toneDuration = 0.1  # seconds
+volume = 0  # dB
+octaves = 2</span>
+
+# Put the rest of the code in the main pane
+<span class="exampleMainCode"># follow the flow for one small step
 dx = -p[2] - p[3]
 dy = p[1] + 0.2 * p[2]
 dz = 0.2 + p[3] * (p[1] - c)
 p = p + [dx, dy, dz] * timeStep
-nextPoint = p * scale</pre>
+nextPoint = p * scale</span></pre>
   </div>
   <div class="codeBlock">
-    Advanced example - Island chain: <a class="openExample" target="_blank">open it</a><br>
-    About the <a href="https://mathworld.wolfram.com/HenonMap.html">Hénon map</a>. This is the version that preserves area. To hear it as points are plotted, try 8 points per second.
-    <br>Initialization code:
-    <pre class="codeExample initializationExample">
-targetPoints = [[0, 0, 0]]
+    Advanced example - Island chain: This is the version of the map that preserves area. About the <a href="https://mathworld.wolfram.com/HenonMap.html">Hénon map</a>.
+    <pre class="codeExample">
+# Put this chunk in the "Initialization code" pane.
+<span class="exampleInitCode">targetPoints = [[0, 0, 0]]
 pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
 opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
 angle = createSlider("Angle", 0, 3.14, 1.33)
 start = createSlider("Start", 0, 0.8, 0.55)
 scale = 600
 p = [start, 0]
-currentPoint = [p[1], p[2], 0] * scale</pre>
-    Code to calculate the next point:
-    <pre class="codeExample nextPointExample">
-# rotate, with a bend that depends on x
+currentPoint = [p[1], p[2], 0] * scale
+
+createPlayButton("Play", "plotted")
+pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)</span>
+
+# Put the rest of the code in the main pane
+<span class="exampleMainCode"># rotate, with a bend that depends on x
 bent = p[2] - p[1]^2
 p = [p[1] * cos(angle) - bent * sin(angle), p[1] * sin(angle) + bent * cos(angle)]
-nextPoint = [p[1], p[2], 0] * scale</pre>
+nextPoint = [p[1], p[2], 0] * scale</span></pre>
   </div>
   </div>
 
@@ -332,7 +439,7 @@ nextPoint = currentPoint + scaledDelta
 <div id="errorMessage">
 </div>
 
-<script type="module" src="static/chaos-game-3d.js?v=0442f0d"></script>
+<script type="module" src="static/chaos-game-3d.js?v=0728891"></script>
 <div><small><a href="https://github.com/herdrick/chaos-game/">source</a>&nbsp;&nbsp;&nbsp;<a href="chaos-game.html">2D version</a></small></div>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ded2ae934bc48fcb280531fe7b8e22f"}'></script>
 </body>

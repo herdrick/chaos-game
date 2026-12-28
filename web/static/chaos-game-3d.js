@@ -3,7 +3,7 @@ import { create, all } from 'https://cdn.jsdelivr.net/npm/mathjs@15/+esm';
 import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitControls.js';
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
-import { createSoundControls } from './sound-controls.js';
+import { createSoundControls, noteToHz } from './sound-controls.js';
 import { createPolarPlayer } from './polar-player.js';
 import { createPlotPlayer, POINTS_PER_BATCH } from './plot-player.js';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
@@ -11,7 +11,9 @@ import { createPlotPlayer, POINTS_PER_BATCH } from './plot-player.js';
 const math = create(all);
 
 // Three.js scene variables
-let scene, camera, renderer, controls;
+let scene, renderer, controls;
+let camera; // the one in use: perspectiveCamera or orthographicCamera
+let perspectiveCamera, orthographicCamera;
 let pointsGeometry, pointsMaterial, pointsMesh;
 let targetMeshes = [];
 let targets = [];
@@ -49,9 +51,13 @@ function initThreeJS() {
   scene.background = new THREE.Color(0x1a1a2e);
 
   // Camera setup
-  camera = new THREE.PerspectiveCamera(75, container.offsetWidth / container.offsetHeight, 0.1, 10000);
+  perspectiveCamera = new THREE.PerspectiveCamera(75, container.offsetWidth / container.offsetHeight, 0.1, 10000);
+  orthographicCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10000, 10000); // updateProjection() sets the real size
+  // Set Z as the up direction for mathematical-style visualization
+  perspectiveCamera.up.set(0, 0, 1);
+  orthographicCamera.up.set(0, 0, 1);
+  camera = perspectiveCamera;
   camera.position.set(100, 300, 800);
-  camera.up.set(0, 0, 1); // Set Z as the up direction for mathematical-style visualization
 
   // Renderer setup
   renderer = new THREE.WebGLRenderer({
@@ -88,13 +94,52 @@ function initThreeJS() {
 
 function onWindowResize() {
   const container = document.getElementById('threejs-container');
-  camera.aspect = container.offsetWidth / container.offsetHeight;
-  camera.updateProjectionMatrix();
+  updateProjection();
   renderer.setSize(container.offsetWidth, container.offsetHeight);
+}
+
+// Fits the camera to the container. The orthographic camera shows as much as the perspective camera would, at the target's distance.
+function updateProjection() {
+  const container = document.getElementById('threejs-container');
+  const aspect = container.offsetWidth / container.offsetHeight;
+  if (camera === orthographicCamera) {
+    const halfHeight = camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov / 2));
+    camera.top = halfHeight;
+    camera.bottom = -halfHeight;
+    camera.right = halfHeight * aspect;
+    camera.left = -halfHeight * aspect;
+  } else {
+    camera.aspect = aspect;
+  }
+  camera.updateProjectionMatrix();
+}
+
+// The orthographic camera zooms without moving. This is the position that gives the same view without zoom.
+function getUnzoomedCameraPosition() {
+  return camera.position.clone().sub(controls.target).divideScalar(camera.zoom).add(controls.target);
+}
+
+function moveCamera(position, target) {
+  camera.position.copy(position);
+  camera.zoom = 1;
+  controls.target.copy(target);
+  controls.update();
+  updateProjection();
+}
+
+// mode is 'perspective' or 'orthographic'
+function setCameraMode(mode) {
+  const position = getUnzoomedCameraPosition();
+  camera = mode === 'orthographic' ? orthographicCamera : perspectiveCamera;
+  controls.object = camera;
+  moveCamera(position, controls.target);
+  document.getElementById('perspectiveCameraBtn').classList.toggle('active', camera === perspectiveCamera);
+  document.getElementById('orthographicCameraBtn').classList.toggle('active', camera === orthographicCamera);
 }
 
 function toggleScaffolding(visible) {
   axesHelper.visible = visible;
+  document.getElementById('mouse-help').hidden = !visible;
   targetMeshes.forEach(mesh => {
     mesh.visible = visible;
   });
@@ -140,6 +185,7 @@ function createUserControl(label, min, max, defaultValue, clearPointsWhenChanged
     connect: true,
     range: {'min': min, 'max': max},
     step: 0.01,  // i wanted to try 0.1 but anything less granular than the value which was used when a Share link is created can cause a hard to fix problem: the value can be out of phase with multiples of the new step. We have legacy links out there that were created with step 0.01.
+    format: { to: value => Number(value.toFixed(10)), from: Number },  // without this, values are rounded to 2 decimals
     ...sliderOptions  // this can contain 'step' in which case it overrides the above value of 0.01 (or whatever the user wrongly specifies)
   });
   sliderInstances.set(label, slider.noUiSlider);
@@ -152,7 +198,8 @@ function createUserControl(label, min, max, defaultValue, clearPointsWhenChanged
   }
 
   slidersValuesCache.set(label, slider.noUiSlider.get());
-  valueDisplay.innerHTML = '<big>' + parseFloat(defaultValue).toFixed(sliderDisplayPrecision) + '</big>';
+  valueDisplay.innerHTML = '<big>' + slidersValuesCache.get(label).toFixed(sliderDisplayPrecision) + '</big>';
+  updateResetButtonVisibility();
 
   slider.noUiSlider.on('update', function(values) {
     const newValue = parseFloat(values[0]);
@@ -166,13 +213,32 @@ function createUserControl(label, min, max, defaultValue, clearPointsWhenChanged
         clearTimeout(generateAndDraw.regenerateTimeout);
         generateAndDraw.regenerateTimeout = setTimeout(() => generateAndDraw(true), 200);
       } else {
-        clearTimeout(generateAndDraw.regenerateTimeout);
-        generateAndDraw.regenerateTimeout = setTimeout(() => generateAndDraw(false), 200);
+        applySliderValue(label);
       }
     }
   });
 
   return container;
+}
+
+// Puts the new value of a slider into the variables of the current run, without starting a new one. If points are still
+// being plotted then the rest of them use it, and sound uses it right away.
+function applySliderValue(label) {
+  if (!currentRun) return;
+  const { scope, initializationCode } = currentRun;
+  const node = math.parse(initializationCode);
+  const statements = node.isBlockNode ? node.blocks.map(block => block.node) : [node];
+  const isThisSlider = n => n.isFunctionNode && n.fn.name === 'createSlider' && (!n.args[0]?.isConstantNode || n.args[0].value === label);
+
+  // Run the statement that has the slider again, and then the ones that depend on a variable that this changed
+  const changed = new Set();
+  for (const statement of statements) {
+    if (statement.filter(n => isThisSlider(n) || (n.isSymbolNode && changed.has(n.name))).length === 0) continue;
+    const name = statement.isAssignmentNode ? statement.object.name : null;
+    const oldValue = scope[name];
+    statement.evaluate(scope);
+    if (name && scope[name] !== oldValue) changed.add(name);
+  }
 }
 
 function resetAllSliders() {
@@ -194,6 +260,7 @@ function updateResetButtonVisibility() {
 }
 
 function handleMathJSExpressionsError(error) {
+  if (error instanceof TextNotLoadedYet) throw error;
   const errorDiv = document.getElementById('errorMessage');
   errorDiv.innerHTML = `<span>${error.name}: ${error.message}.<br/><br/><i>for details, enable debug mode and try again</i></span>`;
   throw error;
@@ -299,6 +366,42 @@ function highlightErrorCharacter(expression, error) {
   return highlightedExpression;
 }
 
+// What fetchText() has loaded, by URL: the text, or an error if that failed, or a promise while it is still loading
+const fetchedTexts = new Map();
+
+// Thrown by fetchText() to stop the code until the text is there, see generateAndDraw()
+class TextNotLoadedYet extends Error {
+  constructor(url, loading) {
+    super(`fetchText() is still loading ${url}`);
+    this.url = url;
+    this.loading = loading;
+  }
+}
+
+async function loadText(url) {
+  try {
+    const response = await fetch(url, { credentials: 'omit' });
+    if (!response.ok) throw new Error(`status ${response.status}`);
+    fetchedTexts.set(url, await response.text());
+  } catch (error) {
+    fetchedTexts.set(url, new Error(`fetchText() couldn't load ${url} (${error.message})`));
+  }
+}
+
+// MathJS code can't wait for anything. So the first call starts loading and throws, and when the text has arrived all the
+// code runs again from the start.
+function fetchText(url, pattern) {
+  if (!fetchedTexts.has(url)) fetchedTexts.set(url, loadText(url));
+  const text = fetchedTexts.get(url);
+  if (text instanceof Promise) throw new TextNotLoadedYet(url, text);
+  if (text instanceof Error) {
+    fetchedTexts.delete(url); // so that the next run tries again
+    throw text;
+  }
+  return pattern === undefined ? text : (text.match(new RegExp(pattern, 'gm')) ?? []).join('');
+}
+
+let currentRun = null; // { scope, initializationCode } of the latest generation
 let currentGenerationId = 0;
 function generatePoints(debugMode, consumePoints) {
   const generationId = ++currentGenerationId;
@@ -318,6 +421,7 @@ function generatePoints(debugMode, consumePoints) {
     document.getElementById('sliders').innerHTML = '';
     slidersValuesCache.clear();
     sliderInstances.clear();
+    soundControls.removePlayButtons();
     updateResetButtonVisibility();
     generateAndDraw.lastInitCode = initializationMathJSCodeString;
     generateAndDraw.lastCode = nextVertexAndPointMathJSCodeString;
@@ -337,6 +441,9 @@ function generatePoints(debugMode, consumePoints) {
     currentPointColor: math.matrix([255, 255, 255]),
     hasKey: hasKey,
     write: writeToDOM,
+    fetchText: fetchText,
+    noteToHz: noteToHz,
+    createPlayButton: soundControls.addPlayButton,
     createSlider: function(label, min, max, defaultValue, options = {}) {
       // Backward compatibility: if options is a boolean, convert it
       if (typeof options === 'boolean') {
@@ -379,6 +486,7 @@ function generatePoints(debugMode, consumePoints) {
           try {
             math.evaluate(expression, scope);
           } catch (error) {
+            if (error instanceof TextNotLoadedYet) throw error;
             const errorDiv = document.getElementById('errorMessage');
             const highlightedExpression = highlightErrorCharacter(expression, error);
             errorDiv.innerHTML = `
@@ -392,6 +500,9 @@ function generatePoints(debugMode, consumePoints) {
       }
     }
   }
+
+  currentRun = { scope, initializationCode: initializationMathJSCodeString };
+  soundControls.stopIfButtonIsGone();
 
   // Fallback defaults for user-settable values
   const DEFAULT_TARGETS_COUNT = 4;
@@ -421,7 +532,6 @@ function generatePoints(debugMode, consumePoints) {
   scope['targetPointsLength'] = targets.size()[0];
 
   const steps = scope.pointsCount;
-  const defaultAlphaValue = scope.opacity;
 
   return new Promise((resolve, reject) => {
     function generateChunk() {
@@ -431,6 +541,7 @@ function generatePoints(debugMode, consumePoints) {
       }
       const pointsPositions = [];
       const pointsRawColors = [];
+      const pointsPitches = []; // undefined unless the user's code sets them
       const endStep = Math.min(currentStep + (plotPlayer.isPlaying() ? POINTS_PER_BATCH : CHUNK_SIZE), steps);
       for (let i = currentStep; i < endStep; i++) {
         let currentPointArray = null;
@@ -444,6 +555,7 @@ function generatePoints(debugMode, consumePoints) {
         const rawColor = scope.nextPointColor !== undefined ? scope.nextPointColor : scope.currentPointColor; // point color remains set across iterations by default
         pointsPositions.push(currentPointArray);
         pointsRawColors.push(rawColor);
+        pointsPitches.push(scope.nextPointPitch ?? scope.currentPointPitch); // like the color, it remains set
 
 
         let resultSet = null;
@@ -485,6 +597,10 @@ function generatePoints(debugMode, consumePoints) {
         if (scope.nextPointColor !== undefined) {
           scope.currentPointColor = scope.nextPointColor;
           scope.nextPointColor = undefined;
+        }
+        if (scope.nextPointPitch !== undefined) {
+          scope.currentPointPitch = scope.nextPointPitch;
+          scope.nextPointPitch = undefined;
         }
 
         // Handle write() output repetition logic (from 2D version)
@@ -530,7 +646,7 @@ function generatePoints(debugMode, consumePoints) {
         }
       };
       // When the points are played as sound, this is a promise to wait for
-      const consumed = consumePoints(currentStep / steps, pointsPositions, pointsRawColors, defaultAlphaValue);
+      const consumed = consumePoints(currentStep / steps, pointsPositions, pointsRawColors, pointsPitches, scope.opacity);
       if (consumed) consumed.then(goOn); else goOn();
     }
 
@@ -557,7 +673,7 @@ const unpackRGBA = k => ({
 
 /* This function gained, in commit ffc3d34, a important opt for the end user -- clamped colors to 0 thru 255, ints only. This greatly reduced mesh count for some MathJS code. But also ChatGPT did a lot of general opt which appears to have done nothing in the usual case, see "... No noticeable speedup in this https://tinyurl.com/43b4wn2j" in that commit's msg. So be aware that simplifying this function should always be on the table. Details: https://github.com/herdrick/chaos-game/issues/83 */
 // growingMeshes: optional map to keep meshes in between calls. With it, points are added to the mesh of their color. Without it, every call makes new meshes, which is too many when there are only a few points per call.
-function drawPoints3D(pointsPositions, pointsColors, defaultAlpha, growingMeshes = null) {
+function drawPoints3D(pointsPositions, pointsColors, pointsPitches, defaultAlpha, growingMeshes = null) {
   const groups = new Map();
 
   for (let i = 0; i < pointsPositions.length; i++) {
@@ -573,14 +689,15 @@ function drawPoints3D(pointsPositions, pointsColors, defaultAlpha, growingMeshes
     const key = packRGBA(r, g, b, aByte);
     let bucket = groups.get(key);
     if (bucket === undefined) {
-      bucket = [];
+      bucket = { positions: [], pitches: [] };
       groups.set(key, bucket);
     }
-    bucket.push(pointsPositions[i]);
+    bucket.positions.push(pointsPositions[i]);
+    bucket.pitches.push(pointsPitches[i]);
   }
 
   // Build one mesh per group key
-  for (const [key, group] of groups) {
+  for (const [key, { positions: group, pitches }] of groups) {
     const { r, g, b, aByte } = unpackRGBA(key);
     const alphaFloat = aByte / 255;
     if (alphaFloat === 0) continue;
@@ -595,7 +712,9 @@ function drawPoints3D(pointsPositions, pointsColors, defaultAlpha, growingMeshes
     }
 
     if (growingMeshes?.has(key)) {
-      appendPositions(growingMeshes.get(key), positions);
+      const mesh = growingMeshes.get(key);
+      appendPositions(mesh, positions);
+      for (const pitch of pitches) mesh.userData.pitches.push(pitch);
       continue;
     }
 
@@ -612,6 +731,7 @@ function drawPoints3D(pointsPositions, pointsColors, defaultAlpha, growingMeshes
     });
 
     const mesh = new THREE.Points(geometry, material);
+    mesh.userData.pitches = pitches;
     scene.add(mesh);
     if (growingMeshes) {
       geometry.setDrawRange(0, group.length);
@@ -695,18 +815,24 @@ async function generateAndDraw(clearPoints = true) {
 
     try {
       // TODO: consider putting the progress indicator thing in drawPoints3D() to simplify this call to generatePoints()
-      await generatePoints(debugMode, (progress, pointsPositions, pointsRawColors, defaultAlphaValue) => {
+      await generatePoints(debugMode, (progress, pointsPositions, pointsRawColors, pointsPitches, defaultAlphaValue) => {
         if (plotPlayer.isPlaying()) {
           toggleProgressIndicator(false); // this can go on for an hour, and the points can be seen to appear
-          return plotPlayer.addPoints(pointsPositions, pointsRawColors, defaultAlphaValue, progress === 1);
+          return plotPlayer.addPoints(pointsPositions, pointsRawColors, pointsPitches, defaultAlphaValue, progress === 1);
         }
         document.getElementById('progress-indicator').textContent =
           `Generating points... ${Math.round(progress * 100)}%`;
-        drawPoints3D(pointsPositions, pointsRawColors, defaultAlphaValue);
+        drawPoints3D(pointsPositions, pointsRawColors, pointsPitches, defaultAlphaValue);
       });
 
       toggleProgressIndicator(false);
     } catch (error) {
+      if (error instanceof TextNotLoadedYet) {
+        document.getElementById('progress-indicator').textContent = `Loading ${error.url}...`;
+        await error.loading;
+        if (generationId === currentGenerationId) return generateAndDraw(clearPoints);
+        return;
+      }
       if (error.message !== 'Generation cancelled') {
         toggleProgressIndicator(false);
         throw error;
@@ -728,15 +854,18 @@ function generateShareableLink() {
   const initCode = document.getElementById('initializationMathJSCode').value;
   const mainCode = document.getElementById('nextVertexAndPointMathJSCode').value;
 
+  const cameraPosition = getUnzoomedCameraPosition();
+
   const shareData = {
     initCode: initCode,
     mainCode: mainCode,
     sliders: Object.fromEntries(slidersValuesCache),
     camera: {
+      mode: camera === orthographicCamera ? 'orthographic' : 'perspective',
       position: {
-        x: camera.position.x,
-        y: camera.position.y,
-        z: camera.position.z
+        x: cameraPosition.x,
+        y: cameraPosition.y,
+        z: cameraPosition.z
       },
       target: {
         x: controls.target.x,
@@ -746,22 +875,29 @@ function generateShareableLink() {
     }
   };
 
+  return buildShareUrl(shareData);
+}
+
+function buildShareUrl(shareData) {
+  const encodedData = encodeURIComponent(btoa(JSON.stringify(shareData)));
   const baseUrl = window.location.origin + window.location.pathname;
-  return baseUrl + encodeShareData(shareData);
+  return `${baseUrl}?code=${encodedData}`;
 }
 
-function encodeShareData(shareData) {
-  return `?code=${encodeURIComponent(btoa(JSON.stringify(shareData)))}`;
-}
+// Put a "try it" link on every example. It is a share link holding the example's init code and next point code.
+function addTryItLinks() {
+  // defaultValue is the code written in the HTML, even after a share link or the user has replaced it
+  const defaultInitCode = document.getElementById('initializationMathJSCode').defaultValue;
 
-// Examples with separate code for both panes get a link that opens them, like a Share link
-function linkExamples() {
-  for (const link of document.querySelectorAll('.openExample')) {
-    const example = link.closest('.codeBlock');
-    link.href = encodeShareData({
-      initCode: example.querySelector('.initializationExample').textContent.trim(),
-      mainCode: example.querySelector('.nextPointExample').textContent.trim()
-    });
+  for (const example of document.querySelectorAll('pre.codeExample')) {
+    // Examples without these spans are next point code only, and run with the default init code
+    const initCode = example.querySelector('.exampleInitCode')?.textContent ?? defaultInitCode;
+    const mainCode = (example.querySelector('.exampleMainCode') ?? example).textContent;
+
+    const link = document.createElement('a');
+    link.href = buildShareUrl({ initCode, mainCode });
+    link.textContent = 'try it';
+    example.before(link);
   }
 }
 
@@ -826,6 +962,9 @@ function loadSharedCode() {
           );
         }
         controls.update();
+        if (shareData.camera.mode) { // older links don't have it
+          setCameraMode(shareData.camera.mode);
+        }
       }
 
     } catch (error) {
@@ -894,10 +1033,11 @@ document.getElementById('shareBtn').addEventListener('click', async () => {
 });
 
 document.getElementById('resetCameraBtn').addEventListener('click', () => {
-  camera.position.copy(initialCameraPosition);
-  controls.target.copy(initialCameraTarget);
-  controls.update();
+  moveCamera(initialCameraPosition, initialCameraTarget);
 });
+
+document.getElementById('perspectiveCameraBtn').addEventListener('click', () => setCameraMode('perspective'));
+document.getElementById('orthographicCameraBtn').addEventListener('click', () => setCameraMode('orthographic'));
 
 document.getElementById('scaffolding-toggle').addEventListener('change', (event) => {
   toggleScaffolding(event.target.checked);
@@ -905,13 +1045,16 @@ document.getElementById('scaffolding-toggle').addEventListener('change', (event)
 
 // Initialize everything
 initThreeJS();
-const soundControls = createSoundControls(document.getElementById('sound-controls'));
+const soundControls = createSoundControls(document.getElementById('sound-controls'), name => currentRun?.scope[name]);
 polarPlayer = createPolarPlayer({
   scene,
   getCamera: () => camera,
   canvas: renderer.domElement,
   controls: soundControls,
-  getPositionArrays: () => scene.children.filter(child => child instanceof THREE.Points).map(({ geometry }) => geometry.getAttribute('position').array.subarray(0, geometry.drawRange.count * 3)),
+  getClouds: () => scene.children.filter(child => child instanceof THREE.Points).map(({ geometry, userData }) => ({
+    positions: geometry.getAttribute('position').array.subarray(0, geometry.drawRange.count * 3),
+    pitches: userData.pitches
+  })),
   getTargets: () => math.matrix(targets).toArray()
 });
 plotPlayer = createPlotPlayer({
@@ -919,12 +1062,12 @@ plotPlayer = createPlotPlayer({
   getCamera: () => camera,
   controls: soundControls,
   getCenter: polarPlayer.getCenter,
-  draw: ({ positions, colors, alpha }) => drawPoints3D(positions, colors, alpha, plottedMeshes),
+  draw: ({ positions, colors, pitches, alpha }) => drawPoints3D(positions, colors, pitches, alpha, plottedMeshes),
   startPlot: () => generateFromButton(true)
 });
 soundControls.players.sweep = polarPlayer;
 soundControls.players.plotted = plotPlayer;
-linkExamples();
+addTryItLinks();
 loadSharedCode();
 generateAndDraw();
 updateResetButtonVisibility();

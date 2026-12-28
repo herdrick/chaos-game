@@ -1,7 +1,7 @@
-// Plays every point as it is plotted: one note per point, in the order that the chaos game visits them.
-// A point's distance from the center says how high the note is, and where it is on the screen says how far left or right.
+// Plays every point as it is plotted: one tone per point, in the order that the chaos game visits them.
+// A point's distance from the center says how high the tone is, and where it is on the screen says how far left or right.
 import * as THREE from '../lib/three/0.172.0/three.module.js';
-import { createNoteMixer, midiToFrequency, RENDER_DELAY } from './polar-grains.js';
+import { createToneMixer, getPitch, RENDER_DELAY } from './polar-grains.js';
 import { playChunk } from './polar-player.js';
 
 const LOOKAHEAD_SECONDS = 0.15; // how far ahead sound is rendered: enough for one chunk and one tick
@@ -14,7 +14,7 @@ const LIT_SECONDS = 0.1; // how long a point stays lit up after it is plotted
 export const POINTS_PER_BATCH = 2000;
 
 // getCenter: returns the [x, y, z] that distances are measured from
-// draw: called with { positions, colors, alpha } when those points are heard
+// draw: called with { positions, colors, pitches, alpha } when those points are heard
 // startPlot: called to start a new plot when the user presses play
 export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, startPlot }) {
   const { settings } = controls;
@@ -23,10 +23,10 @@ export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, 
   let timer = null; // set while playing
   let mixer = null;
   let nextSample = 0;
-  let phase = 1; // how far along we are from one note to the next, from 0 to 1
-  let batches = []; // points waiting to be played: { positions, colors, alpha, next }, where next is the first one not played yet
-  let played = []; // points that have been rendered as sound but may not have been heard yet: { time, position, color, alpha }
-  let lastNoteTime = 0;
+  let phase = 1; // how far along we are from one tone to the next, from 0 to 1
+  let batches = []; // points waiting to be played: { positions, colors, pitches, alpha, next }, where next is the first one not played yet
+  let played = []; // points that have been rendered as sound but may not have been heard yet: { time, position, color, pitch, alpha }
+  let lastToneTime = 0;
   let resolveWhen = null; // { isLast, resolve } of the generator that is waiting for its points to be played
   let isNewPlot = true;
   const lit = createLitPoints(scene);
@@ -34,12 +34,12 @@ export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, 
   const isPlaying = () => timer !== null;
   const countWaiting = () => batches.reduce((sum, batch) => sum + batch.positions.length - batch.next, 0);
 
-  // Queues points to be played and drawn. The promise resolves when it is time for the next batch, or, for the last
+  // Queues points to be played and drawn. A pitch is undefined unless the user's code has set it. The promise resolves when it is time for the next batch, or, for the last
   // batch, when everything has been heard.
-  function addPoints(positions, colors, alpha, isLast) {
+  function addPoints(positions, colors, pitches, alpha, isLast) {
     if (isNewPlot) fitToPoints(positions);
     isNewPlot = false;
-    batches.push({ positions, colors, alpha, next: 0 });
+    batches.push({ positions, colors, pitches, alpha, next: 0 });
     return new Promise(resolve => {
       resolveWhen = { isLast, resolve };
       resolveIfReady();
@@ -49,7 +49,7 @@ export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, 
   function resolveIfReady() {
     if (!resolveWhen) return;
     const isReady = resolveWhen.isLast
-      ? countWaiting() === 0 && played.length === 0 && audioContext.currentTime > lastNoteTime + settings.noteLength
+      ? countWaiting() === 0 && played.length === 0 && audioContext.currentTime > lastToneTime + settings.toneDuration
       : countWaiting() < POINTS_PER_BATCH / 2 + settings.pointsPerSecond * LOOKAHEAD_SECONDS;
     if (!isReady) return;
     if (resolveWhen.isLast) controls.stop(); else letGeneratorContinue();
@@ -81,10 +81,10 @@ export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, 
     controls.fitTo(distances[Math.floor((distances.length - 1) * 0.95)]);
   }
 
-  function addNotes(adder, amplitude) {
+  function addTones(adder, amplitude) {
+    const settings = { ...controls.settings }; // read once per chunk instead of once per tone
     const sampleRate = audioContext.sampleRate;
     const pointsPerSample = settings.pointsPerSecond / sampleRate;
-    const lowestFrequency = midiToFrequency(settings.lowestNote);
     const center = getCenter();
     const screenRight = new THREE.Vector3().setFromMatrixColumn(getCamera().matrixWorld, 0).toArray();
 
@@ -93,17 +93,14 @@ export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, 
       const batch = batches[0];
       const position = batch.positions[batch.next];
       const distance = getDistance(position, center);
-      if (Number.isFinite(distance)) { // otherwise it isn't anywhere, so there is no pitch to play it at
-        // 0 is the lowest note and 1 is the top of the range. Points beyond the fitted distance carry on past the range.
-        const outward = distance / settings.fitDistance;
-        const pitch = settings.lowInCenter ? outward : 1 - outward;
-        const frequency = lowestFrequency * 2 ** (pitch * settings.octaves);
-        const rightward = screenRight.reduce((sum, x, k) => sum + x * ((position[k] ?? 0) - (center[k] ?? 0)), 0) / settings.fitDistance;
+      const pitch = batch.pitches[batch.next] ?? getPitch(distance, settings);
+      if (Number.isFinite(distance) && pitch !== 0) { // otherwise it isn't anywhere, or it is silent
+        const rightward = screenRight.reduce((sum, x, k) => sum + x * ((position[k] ?? 0) - (center[k] ?? 0)), 0) / settings.pitchRangeDistance;
         const pan = (Math.max(-1, Math.min(1, rightward)) + 1) * Math.PI / 4;
-        adder.add(RENDER_DELAY + Math.floor(sample), 2 * Math.PI * frequency / sampleRate, amplitude * Math.SQRT2 * Math.cos(pan), amplitude * Math.SQRT2 * Math.sin(pan));
+        adder.add(RENDER_DELAY + Math.floor(sample), 2 * Math.PI * pitch / sampleRate, amplitude * Math.SQRT2 * Math.cos(pan), amplitude * Math.SQRT2 * Math.sin(pan));
       }
-      lastNoteTime = (nextSample + RENDER_DELAY + sample) / sampleRate;
-      played.push({ time: lastNoteTime, position, color: batch.colors[batch.next], alpha: batch.alpha });
+      lastToneTime = (nextSample + RENDER_DELAY + sample) / sampleRate;
+      played.push({ time: lastToneTime, position, color: batch.colors[batch.next], pitch: batch.pitches[batch.next], alpha: batch.alpha });
       batch.next++;
       if (batch.next === batch.positions.length) batches.shift();
       sample += 1 / pointsPerSample;
@@ -117,7 +114,7 @@ export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, 
     const now = audioContext.currentTime;
     if (nextSample < now * sampleRate) nextSample = Math.ceil((now + 0.02) * sampleRate); // the page was too busy to keep up: carry on from here
     while (nextSample < (now + LOOKAHEAD_SECONDS) * sampleRate) {
-      playChunk(audioContext, output, mixer.mix(CHUNK_SAMPLES, settings, addNotes), nextSample);
+      playChunk(audioContext, output, mixer.mix(CHUNK_SAMPLES, settings, addTones), nextSample);
       nextSample += CHUNK_SAMPLES;
     }
     resolveIfReady();
@@ -129,7 +126,7 @@ export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, 
       last = first + 1;
       while (last < points.length && points[last].alpha === points[first].alpha) last++;
       const run = points.slice(first, last);
-      draw({ positions: run.map(p => p.position), colors: run.map(p => p.color), alpha: run[0].alpha });
+      draw({ positions: run.map(p => p.position), colors: run.map(p => p.color), pitches: run.map(p => p.pitch), alpha: run[0].alpha });
     }
   }
 
@@ -153,7 +150,7 @@ export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, 
     audioContext.resume();
     output = audioContext.createGain();
     output.connect(audioContext.destination);
-    mixer = createNoteMixer(audioContext.sampleRate);
+    mixer = createToneMixer(audioContext.sampleRate);
     nextSample = Math.ceil((audioContext.currentTime + 0.1) * audioContext.sampleRate);
     timer = setInterval(renderAhead, TICK_MILLISECONDS);
     startPlot();
@@ -165,7 +162,7 @@ export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, 
     timer = null;
     output.disconnect();
     drawPoints(played);
-    for (const { positions, colors, alpha, next } of batches) draw({ positions: positions.slice(next), colors: colors.slice(next), alpha });
+    for (const { positions, colors, pitches, alpha, next } of batches) draw({ positions: positions.slice(next), colors: colors.slice(next), pitches: pitches.slice(next), alpha });
     litPoints = [];
     reset();
   }

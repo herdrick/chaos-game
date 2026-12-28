@@ -205,34 +205,70 @@ label[for="initializationMathJSCode"] {
   margin: 10px 0;
 }
 
-#resetCameraBtn {
+#controls3d {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid #ccc;
-  border-radius: 5px;
-  padding: 8px 12px;
-  font-size: 20px;
-  cursor: pointer;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
   z-index: 100;
-  transition: background 0.2s;
 }
 
-#resetCameraBtn:hover {
-  background: rgba(255, 255, 255, 1);
+#mouse-help {
+  position: absolute;
+  top: 42px;
+  right: 6px;
+  padding: 4px 7px;
+  color: #ccc;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none; /* so that dragging here still moves the camera */
+}
+
+#scaffolding-control, #resetCameraBtn, .camera-mode-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid #555;
+  border-radius: 4px;
+  padding: 4px 7px;
+  color: #ccc;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+#scaffolding-control {
+  gap: 4px;
+  font-size: 12px;
+}
+
+#scaffolding-control input {
+  margin: 0;
+  accent-color: #4285F4;
+  cursor: pointer;
+}
+
+#resetCameraBtn {
+  font-size: 14px;
+}
+
+.camera-mode-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+#scaffolding-control:hover, #resetCameraBtn:hover, .camera-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
   border-color: #4285F4;
 }
 
-#controls3d {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  background: rgba(255, 255, 255, 0.9);
-  padding: 10px;
-  border-radius: 5px;
-  font-size: 12px;
-  max-width: 200px;
+.camera-mode-btn.active {
+  background: rgba(66, 133, 244, 0.35);
+  border-color: #4285F4;
+  color: #fff;
 }
 
 #threejs-container #progress-indicator {
@@ -265,22 +301,6 @@ label[for="initializationMathJSCode"] {
   gap: 1em;
   max-width: 1000px;
   padding: 5px;
-}
-
-#sound-controls details {
-  flex: 1 1 300px;
-}
-
-#sound-controls .sound-sliders {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 25px;
-  padding: 0 10px;
-}
-
-#sound-controls .slider {
-  flex: 1 1 220px;
-  width: auto;
 }
 
 #sound-controls button {

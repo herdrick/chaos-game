@@ -1,141 +1,93 @@
-// The controls for playing the plot as sound. There are two orders to play the points in, which share these controls:
-//   'sweep':   in the order that a sweeping bar hits them, see polar-player.js
+// The play buttons and the sound settings. There is no sound unless the user's code calls createPlayButton(). The settings
+// are variables in the user's code too. A button plays the points in one of two orders:
 //   'plotted': in the order that they are plotted, see plot-player.js
+//   'sweep':   in the order that a sweeping bar hits them, see polar-player.js
 
-const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const ORDERS = ['plotted', 'sweep'];
 
-const midiToName = midi => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
-const formatMilliseconds = seconds => Number((seconds * 1000).toPrecision(2)) + ' ms';
+// getVariable: returns the value of a variable in the user's code, or undefined
+export function createSoundControls(container, getVariable) {
+  const players = {}; // the players for both orders, each with play() and stop(), are added once they exist
+  const buttons = new Map(); // label → { button, order }
+  let playing = null; // the label of the button that is playing
+  let order = null; // the order that is playing, or was last
+  let fittedDistance = 500;
 
-// order: the slider is only for this order. start: its default, which can be different for each order.
-const SLIDERS = [
-  // Logarithmic, from 0.1 to 1000 seconds
-  { key: 'secondsPerSweep', order: 'sweep', label: 'Sweep time', min: -1, max: 3, step: 0.01, start: Math.log10(12), toSetting: v => Number((10 ** v).toPrecision(2)), format: v => v + ' s' },
-  // Logarithmic, from 1 to 100,000
-  { key: 'pointsPerSecond', order: 'plotted', label: 'Points per second', min: 0, max: 5, step: 0.01, start: Math.log10(20), toSetting: v => Number((10 ** v).toPrecision(2)), format: v => v.toLocaleString() },
-  // Logarithmic, from about one sample (the shortest sound there is) to 1 second
-  { key: 'noteLength', label: 'Tone duration', min: Math.log10(0.00002), max: 0, step: 0.01, start: { sweep: Math.log10(0.005), plotted: Math.log10(0.15) }, toSetting: v => 10 ** v, format: formatMilliseconds },
-  { key: 'lowestNote', label: 'Lowest note', min: 12, max: 108, step: 1, start: 45, format: midiToName },
-  { key: 'octaves', label: 'Octaves', min: 1, max: 10, step: 1, start: 4, format: v => v },
-  // How far from the center the range of octaves ends. Logarithmic. Its range and default follow the plot, see fitTo().
-  { key: 'fitDistance', label: 'Range ends at distance', min: 1, max: 4, step: 0.01, start: Math.log10(500), toSetting: v => Number((10 ** v).toPrecision(3)), format: v => v },
-  { key: 'volume', label: 'Volume', min: -40, max: 40, step: 1, start: { sweep: 0, plotted: 6 }, format: v => v + ' dB' },
-];
+  const read = (name, defaultValue) => {
+    const value = getVariable(name);
+    return value === undefined ? defaultValue : Number(value);
+  };
 
-// The players for both orders, each with play() and stop(), are added to `players` once they exist
-export function createSoundControls(container) {
-  const settings = { order: 'sweep', lowInCenter: true };
-  const players = {};
-  const sliders = {}; // key → { element, slider }
-  const picked = new Set(); // keys of the sliders that the user has moved
-  let fittedDistance = null;
-  let isPlaying = false;
+  // Read every time they are used, so that changes are heard right away
+  const settings = {
+    get pointsPerSecond() { return read('pointsPerSecond', 20); },
+    get sweepDuration() { return read('sweepDuration', 12); }, // seconds
+    get toneDuration() { return read('toneDuration', order === 'sweep' ? 0.005 : 0.15); }, // seconds
+    get lowestPitch() { return read('lowestPitch', 110); }, // Hz
+    get octaves() { return read('octaves', 4); },
+    get pitchRangeDistance() { return read('pitchRangeDistance', fittedDistance); }, // how far from the center the range of octaves ends
+    get lowestPitchInCenter() { return Boolean(read('lowestPitchInCenter', true)); },
+    get volume() { return read('volume', order === 'sweep' ? 0 : 6); }, // dB
+  };
 
-  function play() {
-    isPlaying = true;
-    playButton.textContent = '■ Stop sound';
-    players[settings.order].play();
+  function play(label) {
+    stop();
+    playing = label;
+    order = buttons.get(label).order;
+    showState();
+    players[order].play();
   }
 
   function stop() {
-    if (!isPlaying) return;
-    isPlaying = false;
-    playButton.textContent = '▶ Play as sound';
-    players[settings.order].stop();
+    if (playing === null) return;
+    playing = null;
+    showState();
+    players[order].stop();
   }
 
-  const playButton = document.createElement('button');
-  playButton.id = 'playSoundBtn';
-  playButton.textContent = '▶ Play as sound';
-  playButton.addEventListener('click', () => (isPlaying ? stop() : play()));
-
-  const orderSelect = document.createElement('select');
-  orderSelect.id = 'soundOrder';
-  orderSelect.setAttribute('aria-label', 'Order to play the points in');
-  orderSelect.autocomplete = 'off';
-  orderSelect.append(new Option('with a sweeping bar', 'sweep'), new Option('as points are plotted', 'plotted'));
-  orderSelect.addEventListener('change', () => {
-    const wasPlaying = isPlaying;
-    stop();
-    settings.order = orderSelect.value;
-    showOrder();
-    if (wasPlaying) play();
-  });
-
-  const details = document.createElement('details');
-  const summary = document.createElement('summary');
-  summary.textContent = 'Sound settings';
-  const sliderContainer = document.createElement('div');
-  sliderContainer.className = 'sound-sliders';
-  for (const { key, label, min, max, step, start, format, toSetting = v => v } of SLIDERS) {
-    sliders[key] = createSlider(label, { min, max, step, start: start[settings.order] ?? start, format, toSetting }, value => { settings[key] = value; });
-    sliders[key].slider.on('slide', () => { // only when the user moves it
-      picked.add(key);
-      if (key === 'fitDistance') resetFitButton.style.visibility = 'visible';
-    });
-    sliderContainer.append(sliders[key].element);
+  function showState() {
+    for (const [label, { button }] of buttons) button.textContent = label === playing ? '■ Stop sound' : `▶ ${label}`;
+    container.style.display = buttons.size ? '' : 'none';
   }
 
-  // Shows the sliders of the current order, and moves the ones that the user hasn't touched to its defaults
-  function showOrder() {
-    for (const { key, order, start } of SLIDERS) {
-      const { element, slider } = sliders[key];
-      element.style.display = !order || order === settings.order ? '' : 'none';
-      if (typeof start === 'object' && !picked.has(key)) slider.set(start[settings.order]);
-    }
+  // This is createPlayButton() in the user's code, which runs again for every plot
+  function addPlayButton(label = 'Play', order = 'plotted') {
+    if (!ORDERS.includes(order)) throw new Error(`createPlayButton() can't play in the order "${order}". It has to be "plotted" or "sweep"`);
+    if (buttons.has(label)) return;
+    const button = document.createElement('button');
+    button.className = 'playSoundBtn';
+    button.addEventListener('click', () => (playing === label ? stop() : play(label)));
+    container.insertBefore(button, container.querySelector(':scope > :not(button)'));
+    buttons.set(label, { button, order });
+    showState();
   }
 
-  const resetFitButton = document.createElement('button');
-  resetFitButton.textContent = 'Reset distance';
-  resetFitButton.style.visibility = 'hidden';
-  resetFitButton.addEventListener('click', () => {
-    picked.delete('fitDistance');
-    fitTo(fittedDistance);
-    resetFitButton.style.visibility = 'hidden';
-  });
-  const flipLabel = document.createElement('label');
-  const flip = document.createElement('input');
-  flip.type = 'checkbox';
-  flip.checked = settings.lowInCenter;
-  flip.addEventListener('change', () => { settings.lowInCenter = flip.checked; });
-  flipLabel.append(flip, ' Lowest note in the center ');
-
-  details.append(summary, sliderContainer, flipLabel, resetFitButton);
-  container.append(playButton, orderSelect, details);
-  showOrder();
-
-  // The range of octaves ends at this distance, until the user picks another one
-  function fitTo(distance) {
-    if (!distance) return;
-    fittedDistance = distance;
-    if (picked.has('fitDistance')) return;
-    const middle = Math.log10(distance);
-    sliders.fitDistance.slider.updateOptions({ range: { min: middle - 1.3, max: middle + 1.3 }, start: middle }); // 1/20 to 20 times
+  function removePlayButtons() {
+    for (const { button } of buttons.values()) button.remove();
+    buttons.clear();
+    showState();
   }
 
-  return { settings, players, details, fitTo, stop, isPlaying: () => isPlaying };
+  // Called when the user's code has made its buttons, which may no longer include the one that is playing
+  function stopIfButtonIsGone() {
+    if (playing !== null && buttons.get(playing)?.order !== order) stop();
+  }
+
+  showState();
+  return {
+    settings, players, container, stop, addPlayButton, removePlayButtons, stopIfButtonIsGone,
+    isPlaying: () => playing !== null,
+    fitTo: distance => { if (distance) fittedDistance = distance; } // where the range of octaves ends, unless the user's code says so
+  };
 }
 
-// These are separate from the createSlider() that MathJS code uses, because those generate all the points again when moved
-function createSlider(label, { min, max, step, start, format, toSetting }, onChange) {
-  const container = document.createElement('div');
-  container.className = 'slider';
-  const labelContainer = document.createElement('div');
-  labelContainer.className = 'label-container';
-  const labelElement = document.createElement('label');
-  labelElement.textContent = label + ': ';
-  const valueDisplay = document.createElement('span');
-  valueDisplay.className = 'value-display';
-  labelContainer.append(labelElement, valueDisplay);
-  const slider = document.createElement('div');
-  container.append(labelContainer, slider);
+const SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
-  noUiSlider.create(slider, { start, connect: true, range: { min, max }, step });
-  slider.querySelector('.noUi-handle').setAttribute('aria-label', label);
-  slider.noUiSlider.on('update', values => {
-    const value = toSetting(parseFloat(values[0]));
-    valueDisplay.textContent = format(value);
-    onChange(value);
-  });
-  return { element: container, slider: slider.noUiSlider };
+// "A4" → 440. This is noteToHz() in the user's code.
+export function noteToHz(note) {
+  const match = /^([A-G])([#♯b♭]?)(-?\d+)$/i.exec(note);
+  if (!match) throw new Error(`noteToHz() doesn't know the note "${note}". Examples of notes: "A2", "C#4", "Bb3"`);
+  const [, letter, accidental, octave] = match;
+  const shift = accidental === '' ? 0 : '#♯'.includes(accidental) ? 1 : -1;
+  return 440 * 2 ** ((SEMITONES[letter.toUpperCase()] + shift - 9) / 12 + Number(octave) - 4);
 }
