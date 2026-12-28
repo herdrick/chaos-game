@@ -112,7 +112,7 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
       <strong>createPlayButton()</strong>&nbsp;&nbsp;&nbsp;Put a button on the page that plays the points as sound, one tone per point. Without one, there is no sound. Example, for the initialization code: <code>createPlayButton("Play", "plotted")</code>. The first parameter is the text on the button. The second is the order to play the points in: <code>"plotted"</code> starts a new plot and plays each point as it appears, and <code>"sweep"</code> plays the points that are already there, as a bar sweeps around the plot and hits them. While it plays, you can drag the orange dot, which is the center that distances are measured from.
     </li>
     <li>
-      <strong>Sound settings</strong>&nbsp;&nbsp;&nbsp;Set any of these variables in the initialization code. With a slider that has <code>false</code> as its 5th parameter, you can change them while the sound plays.
+      <strong>Sound settings</strong>&nbsp;&nbsp;&nbsp;Set these variables in the initialization code, except <code>nextPointPitch</code>, which is for the code that calculates the next point. With a slider that has <code>false</code> as its 5th parameter, you can change them while the sound plays.
       <ul>
         <li><code>pointsPerSecond</code>: for the order <code>"plotted"</code>. Default: 20.</li>
         <li><code>sweepDuration</code>: how many seconds one turn of the bar takes, for the order <code>"sweep"</code>. Default: 12.</li>
@@ -122,13 +122,9 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
         <li><code>pitchRangeDistance</code>: how far from the center the range of octaves ends. Points farther out go on past it. By default, 95% of the points are within the range.</li>
         <li><code>lowestPitchInCenter</code>: set this to <code>false</code> to have the highest pitch in the center instead.</li>
         <li><code>volume</code>: in decibels. Default: 6 for <code>"plotted"</code> and 0 for <code>"sweep"</code>.</li>
+        <li><code>nextPointPitch</code>: the pitch of a point normally follows from its distance from the center. If you set this variable, the next point is played at this pitch, in Hz, instead. 0 is silent. Like the color, it stays the same for the points after that until you set it again. Example: <code>nextPointPitch = 440</code>.</li>
+        <li><code>noteToHz()</code>: returns the pitch of a note in Hz. Example: <code>lowestPitch = noteToHz("A2")</code>. Sharps and flats are written like <code>"C#4"</code> and <code>"Bb3"</code>.</li>
       </ul>
-    </li>
-    <li>
-      <strong>nextPointPitch</strong>&nbsp;&nbsp;&nbsp;The pitch of a point normally follows from its distance from the center. If you set this variable, the next point is played at this pitch, in Hz, instead. 0 is silent. Like the color, it stays the same for the points after that until you set it again. Example: <code>nextPointPitch = 440</code>.
-    </li>
-    <li>
-      <strong>noteToHz()</strong>&nbsp;&nbsp;&nbsp;Returns the pitch of a note in Hz. Example: <code>lowestPitch = noteToHz("A2")</code>. Sharps and flats are written like <code>"C#4"</code> and <code>"Bb3"</code>.
     </li>
     <li>
       <strong>fetchText()</strong>&nbsp;&nbsp;&nbsp;Returns the text at a URL, for the initialization code. The site has to allow other sites to read it, like raw.githubusercontent.com does. Example: <code>data = fetchText("https://...")</code>. Optionally you can specify a <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions">regular expression</a> as a 2nd parameter, to get only the parts of the text that match it, joined together. In it, <code>^</code> and <code>$</code> are the start and end of a line. See "Chaos game that follows DNA" in the advanced examples, below.
