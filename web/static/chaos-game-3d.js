@@ -134,6 +134,7 @@ function setCameraMode(mode) {
 
 function toggleScaffolding(visible) {
   axesHelper.visible = visible;
+  document.getElementById('mouse-help').hidden = !visible;
   targetMeshes.forEach(mesh => {
     mesh.visible = visible;
   });

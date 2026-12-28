@@ -215,6 +215,17 @@ label[for="initializationMathJSCode"] {
   z-index: 100;
 }
 
+#mouse-help {
+  position: absolute;
+  top: 42px;
+  right: 6px;
+  padding: 4px 7px;
+  color: #ccc;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none; /* so that dragging here still moves the camera */
+}
+
 #scaffolding-control, #resetCameraBtn, .camera-mode-btn {
   display: flex;
   align-items: center;
