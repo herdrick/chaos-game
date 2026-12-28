@@ -142,6 +142,156 @@ displacementToTarget = nextTarget - currentPoint
 nextPoint = currentPoint + math.dotMultiply(displacementToTarget, displacementFactors)
 </pre>
   </div>
+  <div class="codeBlock">
+    Advanced example - Chaos game without the chance: <a class="openExample" target="_blank">open it</a><br>
+    The order of the targets never repeats, but only a small part of the fractal is ever visited. About the <a href="https://en.wikipedia.org/wiki/Thue%E2%80%93Morse_sequence">Thue-Morse sequence</a>. To hear it as points are plotted, try 8 points per second.
+    <br>Initialization code:
+    <pre class="codeExample initializationExample">
+currentPoint = [0, 0, 0]
+targetsCount = createSlider("Targets", 1, 16, 4, {step: 1, display: "inline"})
+pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
+opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
+howFar = createSlider("How far to go toward the target", 0, 1.4, 0.5)
+n = 0</pre>
+    Code to calculate the next point:
+    <pre class="codeExample nextPointExample">
+# instead of picking a random target: write n in binary and count the ones
+n = n + 1
+ones(k) = k == 0 ? 0 : mod(k, 2) + ones(floor(k / 2))
+nextTargetIndex = mod(ones(n), targetPointsLength) + 1
+
+nextTarget = targetPoints[nextTargetIndex, :]
+nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</pre>
+  </div>
+  <div class="codeBlock">
+    Advanced example - Chaos game that counts: <a class="openExample" target="_blank">open it</a><br>
+    No chance here either, but this one does visit the whole fractal. About the <a href="https://en.wikipedia.org/wiki/Champernowne_constant">Champernowne sequence</a>. To hear it as points are plotted, try 8 points per second.
+    <br>Initialization code:
+    <pre class="codeExample initializationExample">
+currentPoint = [0, 0, 0]
+targetsCount = createSlider("Targets", 2, 16, 4, {step: 1, display: "inline"})
+pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
+opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
+howFar = createSlider("How far to go toward the target", 0, 1.4, 0.5)
+n = 0
+place = 0</pre>
+    Code to calculate the next point:
+    <pre class="codeExample nextPointExample">
+# instead of picking a random target: count 1, 2, 3... in base 4 (or however many targets there are),
+# and go through the digits of each number from left to right. Digit 0 is the first target, 1 the second, and so on.
+base = targetPointsLength
+highestPlace(k) = k &lt; base ? 1 : base * highestPlace(floor(k / base))
+n = place == 0 ? n + 1 : n                  # all digits used, so on to the next number
+place = place == 0 ? highestPlace(n) : place
+digit = mod(floor(n / place), base)
+place = floor(place / base)                 # one digit to the right, or 0 after the last one
+
+nextTarget = targetPoints[digit + 1, :]
+nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</pre>
+  </div>
+  <div class="codeBlock">
+    Advanced example - Slow chaos game: <a class="openExample" target="_blank">open it</a><br>
+    Small steps, and it rarely switches to another target. To hear it as points are plotted, try 100 points per second.
+    <br>Initialization code:
+    <pre class="codeExample initializationExample">
+currentPoint = [0, 0, 0]
+targetsCount = createSlider("Targets", 1, 16, 4, {step: 1, display: "inline"})
+pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
+opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
+howFar = createSlider("How far to go toward the target", 0, 1.4, 0.05)
+switching = createSlider("Chance of switching target", 0, 1, 0.03)
+nextTargetIndex = 1</pre>
+    Code to calculate the next point:
+    <pre class="codeExample nextPointExample">
+# keep going toward the same target, and only now and then pick another
+nextTargetIndex = random() &lt; switching ? randomInt(1, targetPointsLength + 1) : nextTargetIndex
+nextTarget = targetPoints[nextTargetIndex, :]
+nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</pre>
+  </div>
+  <div class="codeBlock">
+    Advanced example - Dragon curve, in order: <a class="openExample" target="_blank">open it</a><br>
+    A fractal that is walked from one end to the other. About the <a href="https://en.wikipedia.org/wiki/Dragon_curve">dragon curve</a>. To hear it as points are plotted, try 12 points per second.
+    <br>Initialization code:
+    <pre class="codeExample initializationExample">
+targetPoints = [[0, 0, 0]]
+currentPoint = [0, 0, 0]
+pointsCount = createSlider("Points", 0, 300000, 4096, {step: 1, display: "inline"})
+opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
+stepSize = createSlider("Step", 1, 40, 10, {step: 1})
+direction = [1, 0, 0]
+n = 0</pre>
+    Code to calculate the next point:
+    <pre class="codeExample nextPointExample">
+# walk one step, then turn left or right, like a strip of paper that was folded in half again and again
+n = n + 1
+nextPoint = currentPoint + direction * stepSize
+isRight = bitAnd(leftShift(bitAnd(n, -n), 1), n) != 0
+direction = isRight ? [direction[2], -direction[1], 0] : [-direction[2], direction[1], 0]</pre>
+  </div>
+  <div class="codeBlock">
+    Advanced example - Lorenz attractor: <a class="openExample" target="_blank">open it</a><br>
+    About the <a href="https://en.wikipedia.org/wiki/Lorenz_system">Lorenz system</a>. To hear it as points are plotted, try 100 points per second.
+    <br>Initialization code:
+    <pre class="codeExample initializationExample">
+targetPoints = [[0, 0, 0]]
+pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
+opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
+rho = createSlider("rho", 0, 60, 28)
+timeStep = createSlider("Time step", 0.01, 0.03, 0.01, {step: 0.01})
+scale = 15
+p = [1, 1, 20]
+currentPoint = [p[1], p[2], p[3] - 25] * scale</pre>
+    Code to calculate the next point:
+    <pre class="codeExample nextPointExample">
+# follow the flow for one small step
+dx = 10 * (p[2] - p[1])
+dy = p[1] * (rho - p[3]) - p[2]
+dz = p[1] * p[2] - 8/3 * p[3]
+p = p + [dx, dy, dz] * timeStep
+nextPoint = [p[1], p[2], p[3] - 25] * scale</pre>
+  </div>
+  <div class="codeBlock">
+    Advanced example - Rössler attractor: <a class="openExample" target="_blank">open it</a><br>
+    About the <a href="https://en.wikipedia.org/wiki/R%C3%B6ssler_attractor">Rössler attractor</a>. To hear it as points are plotted, try 100 points per second and 2 octaves.
+    <br>Initialization code:
+    <pre class="codeExample initializationExample">
+targetPoints = [[0, 0, 0]]
+pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
+opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
+c = createSlider("c", 2, 12, 5.7, {step: 0.1})
+timeStep = createSlider("Time step", 0.01, 0.1, 0.05, {step: 0.01})
+scale = 35
+p = [1, 1, 0]
+currentPoint = p * scale</pre>
+    Code to calculate the next point:
+    <pre class="codeExample nextPointExample">
+# follow the flow for one small step
+dx = -p[2] - p[3]
+dy = p[1] + 0.2 * p[2]
+dz = 0.2 + p[3] * (p[1] - c)
+p = p + [dx, dy, dz] * timeStep
+nextPoint = p * scale</pre>
+  </div>
+  <div class="codeBlock">
+    Advanced example - Island chain: <a class="openExample" target="_blank">open it</a><br>
+    About the <a href="https://mathworld.wolfram.com/HenonMap.html">Hénon map</a>. This is the version that preserves area. To hear it as points are plotted, try 8 points per second.
+    <br>Initialization code:
+    <pre class="codeExample initializationExample">
+targetPoints = [[0, 0, 0]]
+pointsCount = createSlider("Points", 0, 300000, 100000, {step: 1, display: "inline"})
+opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
+angle = createSlider("Angle", 0, 3.14, 1.33)
+start = createSlider("Start", 0, 0.8, 0.55)
+scale = 600
+p = [start, 0]
+currentPoint = [p[1], p[2], 0] * scale</pre>
+    Code to calculate the next point:
+    <pre class="codeExample nextPointExample">
+# rotate, with a bend that depends on x
+bent = p[2] - p[1]^2
+p = [p[1] * cos(angle) - bent * sin(angle), p[1] * sin(angle) + bent * cos(angle)]
+nextPoint = [p[1], p[2], 0] * scale</pre>
+  </div>
   </div>
 
 </div>

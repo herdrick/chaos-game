@@ -746,11 +746,23 @@ function generateShareableLink() {
     }
   };
 
-  const encodedData = encodeURIComponent(btoa(JSON.stringify(shareData)));
   const baseUrl = window.location.origin + window.location.pathname;
-  const shareUrl = `${baseUrl}?code=${encodedData}`;
+  return baseUrl + encodeShareData(shareData);
+}
 
-  return shareUrl;
+function encodeShareData(shareData) {
+  return `?code=${encodeURIComponent(btoa(JSON.stringify(shareData)))}`;
+}
+
+// Examples with separate code for both panes get a link that opens them, like a Share link
+function linkExamples() {
+  for (const link of document.querySelectorAll('.openExample')) {
+    const example = link.closest('.codeBlock');
+    link.href = encodeShareData({
+      initCode: example.querySelector('.initializationExample').textContent.trim(),
+      mainCode: example.querySelector('.nextPointExample').textContent.trim()
+    });
+  }
 }
 
 async function copyToClipboard(text) {
@@ -912,6 +924,7 @@ plotPlayer = createPlotPlayer({
 });
 soundControls.players.sweep = polarPlayer;
 soundControls.players.plotted = plotPlayer;
+linkExamples();
 loadSharedCode();
 generateAndDraw();
 updateResetButtonVisibility();
