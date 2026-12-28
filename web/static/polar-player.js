@@ -18,7 +18,7 @@ export function playChunk(audioContext, output, channels, startSample) {
   source.start(startSample / audioContext.sampleRate);
 }
 
-export function createPolarPlayer({ scene, camera, canvas, controls, getPositionArrays, getTargets }) {
+export function createPolarPlayer({ scene, getCamera, canvas, controls, getPositionArrays, getTargets }) {
   const { settings } = controls;
   let audioContext = null;
   let output = null;
@@ -30,7 +30,7 @@ export function createPolarPlayer({ scene, camera, canvas, controls, getPosition
   let chunks = []; // { time, turn, turnsPerSecond } of recent chunks, so that the bar can follow what is being heard
   let movedCenter = null; // where the user dragged the center of the bar to, if they did
   const bar = createBar(scene);
-  const centerHandle = createCenterHandle({ scene, camera, canvas, onDrag: center => {
+  const centerHandle = createCenterHandle({ scene, getCamera, canvas, onDrag: center => {
     movedCenter = center;
     scoreIsStale = true;
     resetCenterButton.style.visibility = 'visible';
@@ -169,7 +169,7 @@ function createBar(scene) {
 }
 
 // A dot at the center of the bar that can be dragged. It moves in the plane that faces the camera.
-function createCenterHandle({ scene, camera, canvas, onDrag }) {
+function createCenterHandle({ scene, getCamera, canvas, onDrag }) {
   const GRAB_PIXELS = 16;
   const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: createDotTexture(), sizeAttenuation: false, depthTest: false }));
   dot.scale.setScalar(0.05);
@@ -188,13 +188,13 @@ function createCenterHandle({ scene, camera, canvas, onDrag }) {
   function isOverDot(event) {
     if (!dot.visible || event.target !== canvas) return false;
     const pointer = toScreen(event);
-    const center = dot.position.clone().project(camera);
+    const center = dot.position.clone().project(getCamera());
     return center.z < 1 && Math.hypot((pointer.x - center.x) * canvas.clientWidth, (pointer.y - center.y) * canvas.clientHeight) / 2 < GRAB_PIXELS;
   }
 
   function findOnPlane(event, plane) {
     const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(toScreen(event), camera);
+    raycaster.setFromCamera(toScreen(event), getCamera());
     return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
   }
 
@@ -203,7 +203,7 @@ function createCenterHandle({ scene, camera, canvas, onDrag }) {
     if (event.button !== 0 || grab || !isOverDot(event)) return;
     event.stopPropagation();
     event.preventDefault();
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), dot.position);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(getCamera().getWorldDirection(new THREE.Vector3()), dot.position);
     grab = { pointerId: event.pointerId, plane, offset: dot.position.clone().sub(findOnPlane(event, plane)) };
     canvas.style.cursor = 'grabbing';
   }, { capture: true });

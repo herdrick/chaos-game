@@ -16,7 +16,7 @@ export const POINTS_PER_BATCH = 2000;
 // getCenter: returns the [x, y, z] that distances are measured from
 // draw: called with { positions, colors, alpha } when those points are heard
 // startPlot: called to start a new plot when the user presses play
-export function createPlotPlayer({ scene, camera, controls, getCenter, draw, startPlot }) {
+export function createPlotPlayer({ scene, getCamera, controls, getCenter, draw, startPlot }) {
   const { settings } = controls;
   let audioContext = null;
   let output = null;
@@ -86,7 +86,7 @@ export function createPlotPlayer({ scene, camera, controls, getCenter, draw, sta
     const pointsPerSample = settings.pointsPerSecond / sampleRate;
     const lowestFrequency = midiToFrequency(settings.lowestNote);
     const center = getCenter();
-    const screenRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).toArray();
+    const screenRight = new THREE.Vector3().setFromMatrixColumn(getCamera().matrixWorld, 0).toArray();
 
     let sample = (1 - phase) / pointsPerSample;
     while (sample < CHUNK_SAMPLES && batches.length) {

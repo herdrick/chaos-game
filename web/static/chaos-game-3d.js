@@ -896,7 +896,7 @@ initThreeJS();
 const soundControls = createSoundControls(document.getElementById('sound-controls'));
 polarPlayer = createPolarPlayer({
   scene,
-  camera,
+  getCamera: () => camera,
   canvas: renderer.domElement,
   controls: soundControls,
   getPositionArrays: () => scene.children.filter(child => child instanceof THREE.Points).map(({ geometry }) => geometry.getAttribute('position').array.subarray(0, geometry.drawRange.count * 3)),
@@ -904,7 +904,7 @@ polarPlayer = createPolarPlayer({
 });
 plotPlayer = createPlotPlayer({
   scene,
-  camera,
+  getCamera: () => camera,
   controls: soundControls,
   getCenter: polarPlayer.getCenter,
   draw: ({ positions, colors, alpha }) => drawPoints3D(positions, colors, alpha, plottedMeshes),
