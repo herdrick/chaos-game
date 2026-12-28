@@ -8,7 +8,9 @@ import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
 const math = create(all);
 
 // Three.js scene variables
-let scene, camera, renderer, controls;
+let scene, renderer, controls;
+let camera; // the one in use: perspectiveCamera or orthographicCamera
+let perspectiveCamera, orthographicCamera;
 let pointsGeometry, pointsMaterial, pointsMesh;
 let targetMeshes = [];
 let targets = [];
@@ -44,9 +46,13 @@ function initThreeJS() {
   scene.background = new THREE.Color(0x1a1a2e);
 
   // Camera setup
-  camera = new THREE.PerspectiveCamera(75, container.offsetWidth / container.offsetHeight, 0.1, 10000);
+  perspectiveCamera = new THREE.PerspectiveCamera(75, container.offsetWidth / container.offsetHeight, 0.1, 10000);
+  orthographicCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10000, 10000); // updateProjection() sets the real size
+  // Set Z as the up direction for mathematical-style visualization
+  perspectiveCamera.up.set(0, 0, 1);
+  orthographicCamera.up.set(0, 0, 1);
+  camera = perspectiveCamera;
   camera.position.set(100, 300, 800);
-  camera.up.set(0, 0, 1); // Set Z as the up direction for mathematical-style visualization
 
   // Renderer setup
   renderer = new THREE.WebGLRenderer({
@@ -83,13 +89,52 @@ function initThreeJS() {
 
 function onWindowResize() {
   const container = document.getElementById('threejs-container');
-  camera.aspect = container.offsetWidth / container.offsetHeight;
-  camera.updateProjectionMatrix();
+  updateProjection();
   renderer.setSize(container.offsetWidth, container.offsetHeight);
+}
+
+// Fits the camera to the container. The orthographic camera shows as much as the perspective camera would, at the target's distance.
+function updateProjection() {
+  const container = document.getElementById('threejs-container');
+  const aspect = container.offsetWidth / container.offsetHeight;
+  if (camera === orthographicCamera) {
+    const halfHeight = camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov / 2));
+    camera.top = halfHeight;
+    camera.bottom = -halfHeight;
+    camera.right = halfHeight * aspect;
+    camera.left = -halfHeight * aspect;
+  } else {
+    camera.aspect = aspect;
+  }
+  camera.updateProjectionMatrix();
+}
+
+// The orthographic camera zooms without moving. This is the position that gives the same view without zoom.
+function getUnzoomedCameraPosition() {
+  return camera.position.clone().sub(controls.target).divideScalar(camera.zoom).add(controls.target);
+}
+
+function moveCamera(position, target) {
+  camera.position.copy(position);
+  camera.zoom = 1;
+  controls.target.copy(target);
+  controls.update();
+  updateProjection();
+}
+
+// mode is 'perspective' or 'orthographic'
+function setCameraMode(mode) {
+  const position = getUnzoomedCameraPosition();
+  camera = mode === 'orthographic' ? orthographicCamera : perspectiveCamera;
+  controls.object = camera;
+  moveCamera(position, controls.target);
+  document.getElementById('perspectiveCameraBtn').classList.toggle('active', camera === perspectiveCamera);
+  document.getElementById('orthographicCameraBtn').classList.toggle('active', camera === orthographicCamera);
 }
 
 function toggleScaffolding(visible) {
   axesHelper.visible = visible;
+  document.getElementById('mouse-help').hidden = !visible;
   targetMeshes.forEach(mesh => {
     mesh.visible = visible;
   });
@@ -679,15 +724,18 @@ function generateShareableLink() {
   const initCode = document.getElementById('initializationMathJSCode').value;
   const mainCode = document.getElementById('nextVertexAndPointMathJSCode').value;
 
+  const cameraPosition = getUnzoomedCameraPosition();
+
   const shareData = {
     initCode: initCode,
     mainCode: mainCode,
     sliders: Object.fromEntries(slidersValuesCache),
     camera: {
+      mode: camera === orthographicCamera ? 'orthographic' : 'perspective',
       position: {
-        x: camera.position.x,
-        y: camera.position.y,
-        z: camera.position.z
+        x: cameraPosition.x,
+        y: cameraPosition.y,
+        z: cameraPosition.z
       },
       target: {
         x: controls.target.x,
@@ -784,6 +832,9 @@ function loadSharedCode() {
           );
         }
         controls.update();
+        if (shareData.camera.mode) { // older links don't have it
+          setCameraMode(shareData.camera.mode);
+        }
       }
 
     } catch (error) {
@@ -850,10 +901,11 @@ document.getElementById('shareBtn').addEventListener('click', async () => {
 });
 
 document.getElementById('resetCameraBtn').addEventListener('click', () => {
-  camera.position.copy(initialCameraPosition);
-  controls.target.copy(initialCameraTarget);
-  controls.update();
+  moveCamera(initialCameraPosition, initialCameraTarget);
 });
+
+document.getElementById('perspectiveCameraBtn').addEventListener('click', () => setCameraMode('perspective'));
+document.getElementById('orthographicCameraBtn').addEventListener('click', () => setCameraMode('orthographic'));
 
 document.getElementById('scaffolding-toggle').addEventListener('change', (event) => {
   toggleScaffolding(event.target.checked);
