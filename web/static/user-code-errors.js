@@ -32,7 +32,7 @@ function explainOwnVariables(error, explained, statement, scope, allStatements) 
   }
 
   if (!isInitialization && statement.node.isAssignmentNode && statement.node.object.name === undefinedName) {
-    return `${undefinedName} has no value yet. Set it in the initialization code first.`;
+    return `${undefinedName} has no value yet. You may want to set it in the initialization code first.`;
   }
 
   const isAboutNoValue = error.data?.category === 'wrongType' && error.data.actual?.includes('undefined');
