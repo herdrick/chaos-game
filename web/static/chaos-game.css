@@ -197,6 +197,17 @@ label[for="initializationMathJSCode"] {
   margin: 5px 0;
 }
 
+.error-explanation {
+  margin: 8px 0;
+}
+
+.error-values {
+  color: #333;
+  font-family: monospace;
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+
 .error-stack {
   color: #665;
   background: #f5f5f5;
@@ -211,6 +222,11 @@ label[for="initializationMathJSCode"] {
   background-color: #ffdbde;
   padding: 0 2px;
   border-radius: 2px;
+}
+
+.error-highlight-empty {
+  background-color: #ff3545;
+  padding: 0 4px;
 }
 
 #threejs-container {
