@@ -45,7 +45,7 @@ function explainOwnVariables(error, explained, statement, scope, allStatements) 
 }
 
 // Everything goes in as text, never as HTML: messages quote the user's code, which may come from someone else's share link.
-export function showUserCodeError(container, error, showStack) {
+export function showUserCodeError(container, error) {
   const add = (tag, text, className = '') => {
     const element = document.createElement(tag);
     element.textContent = text;
@@ -72,9 +72,5 @@ export function showUserCodeError(container, error, showStack) {
   for (const { source, firstLine, code } of new Set(error.calls)) {
     add('div', `Called from "${source}", line ${firstLine}:`);
     add('pre', code, 'error-message');
-  }
-  if (showStack) {
-    if (error.cause) add('div', `MathJS says: ${error.cause.message}`);
-    add('pre', (error.cause ?? error).stack, 'error-stack');
   }
 }

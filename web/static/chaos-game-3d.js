@@ -4,7 +4,7 @@ import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitControls.js';
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
 import { formatValue } from './mathjs-errors.js?v=e992cd6';
-import { WrongValueError, isUserCodeError, parseStatements, runUserCode, showUserCodeError } from './user-code-errors.js?v=2ce85cd';
+import { WrongValueError, isUserCodeError, parseStatements, runUserCode, showUserCodeError } from './user-code-errors.js?v=bd3b969';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);
@@ -461,9 +461,6 @@ function generatePoints(consumePoints) {
   // Update scope with current target points after initialization MathJS executes
   if (scope['targetPoints'] === undefined) {
     // default targets: spread (approximately, typically) evenly the desired number of targets around on the 3D unit sphere (genus 0), then scale
-    if (!Number.isInteger(scope.targetsCount) || scope.targetsCount < 1) {
-      throw new WrongValueError(`targetsCount has to be a whole number, 1 or more, but it is ${formatValue(math, scope.targetsCount)}.`);
-    }
     scope['targetPoints'] = math.multiply(math.matrix(PointsOnNSphere.getEquidistantPointsOnNSphere(3, scope.targetsCount)), SPHERE_RADIUS);
   }
   checkTargetPoints(scope.targetPoints);
@@ -659,7 +656,6 @@ async function generateAndDraw(clearPoints = true) {
   await new Promise(resolve => setTimeout(resolve, 5));
 
   const generationId = currentGenerationId + 1;
-  const debugMode = document.getElementById('debugMode').checked;
 
   // Clear the write() log
   if (writeToDOMDiv) {
@@ -712,7 +708,7 @@ async function generateAndDraw(clearPoints = true) {
       if (error.message !== 'Generation cancelled') {
         toggleProgressIndicator(false);
         if (isUserCodeError(error)) {
-          showUserCodeError(document.getElementById('errorMessage'), error, debugMode);
+          showUserCodeError(document.getElementById('errorMessage'), error);
         }
         throw error;
       }
