@@ -41,9 +41,10 @@ You use these in the next point code:
 | `currentPoint` | The latest point. Read it. |
 | `nextPoint` | Set it to a list of numbers, like `[100, 200, 300]`. It becomes `currentPoint`. |
 | `targetPoints`, `targetPointsLength` | The targets, and how many there are. They have no value yet in the initialization code, unless you set `targetPoints` there yourself. |
-| `nextPointColor` | Optional. `[red, green, blue]` from 0 to 255, or `[red, green, blue, opacity]` with opacity from 0 to 1. It stays in effect until you set another. Default: white. |
+| `nextPointColor` | Optional. `[red, green, blue]` from 0 to 255, or `[red, green, blue, opacity]` with opacity from 0 to 1. Or any CSS color as text, like `"red"`, `"#ff8800"` or `"rgb(255 0 0 / 30%)"`. It stays in effect until you set another. Default: white. |
 
 - `nextPoint` and `nextPointColor` are cleared after each point. To use the previous values, read `currentPoint` and `currentPointColor`.
+- For a few fixed colors, list them in the initialization code: `colors = ["red", "gold", "#3388ff"]`, then `nextPointColor = colors[target]`. For colors that are calculated for each point, use number lists.
 - Any other variable keeps its value from one point to the next. Give it its first value in the initialization code.
 - The view shows about -600 to 600 on each axis, centered on `[0, 0, 0]`, on a dark background. Scale and center the result to fill roughly -500 to 500.
 - For a 2D plot, use 2 coordinates everywhere: in `currentPoint`, `targetPoints` and `nextPoint`. The page then shows it flat. With more than 3 coordinates, only the first 3 are plotted.
@@ -161,7 +162,7 @@ chances = [0.01, 0.85, 0.07, 0.07]
 toPlot(q) = q * 95 - [0, 475]
 p = [0, 0]
 currentPoint = toPlot(p)
-nextPointColor = [90, 200, 90]
+nextPointColor = "lightgreen"
 ```
 
 Code to calculate the next point:
