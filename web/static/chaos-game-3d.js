@@ -6,6 +6,8 @@ import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
 import { createSoundControls, noteToHz } from './sound-controls.js';
 import { createPolarPlayer } from './polar-player.js';
 import { createPlotPlayer, POINTS_PER_BATCH } from './plot-player.js';
+import { formatValue } from './mathjs-errors.js?v=e992cd6';
+import { TextNotLoadedYet, WrongValueError, isUserCodeError, parseStatements, runUserCode, showUserCodeError } from './user-code-errors.js?v=c1ddd29';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);
@@ -17,7 +19,16 @@ let perspectiveCamera, orthographicCamera;
 let pointsGeometry, pointsMaterial, pointsMesh;
 let targetMeshes = [];
 let targets = [];
-let initialCameraPosition, initialCameraTarget;
+
+// The page starts with a flat view: from straight above, by the orthographic camera. If the first plot has 3D points, the view turns to show that.
+// After that, only the user moves or switches the camera.
+const FLAT_CAMERA_POSITION = getTurnedCameraPosition(0);
+const CAMERA_POSITION_3D = getTurnedCameraPosition(1);
+const CAMERA_TARGET = new THREE.Vector3(0, 0, 0);
+const CAMERA_TURN_MS = 2000;
+let plotIs3D = false;
+let cameraIsUsers = false; // true once the first plot is done, a share link set the camera, or the user moved it
+let cameraTurnStart = null; // the time when the turn started, or null if the camera isn't turning
 let axesHelper = null;
 let polarPlayer = null;
 let plotPlayer = null;
@@ -42,6 +53,14 @@ function getRandomVisiblePoint() {
     return math.matrix([x, y, z]);
 }
 
+// Where the camera is when it has made this fraction of the turn from the flat view (0) to the 3D view (1)
+function getTurnedCameraPosition(fraction) {
+  const distance = 860;
+  const tilt = Math.max(0.7 * fraction, 0.00001); // away from the z axis. Never exactly 0, so that x points right and y points up in the flat view.
+  const spin = 0.4 * fraction; // around the z axis
+  return new THREE.Vector3(Math.sin(tilt) * Math.sin(spin), -Math.sin(tilt) * Math.cos(spin), Math.cos(tilt)).multiplyScalar(distance);
+}
+
 // Initialize Three.js scene
 function initThreeJS() {
   const container = document.getElementById('threejs-container');
@@ -56,8 +75,8 @@ function initThreeJS() {
   // Set Z as the up direction for mathematical-style visualization
   perspectiveCamera.up.set(0, 0, 1);
   orthographicCamera.up.set(0, 0, 1);
-  camera = perspectiveCamera;
-  camera.position.set(100, 300, 800);
+  camera = orthographicCamera;
+  camera.position.copy(FLAT_CAMERA_POSITION);
 
   // Renderer setup
   renderer = new THREE.WebGLRenderer({
@@ -76,11 +95,13 @@ function initThreeJS() {
   controls.minDistance = 5;
   controls.maxDistance = 4000;
 
-  controls.target.set(0, 0, 0);
+  controls.target.copy(CAMERA_TARGET);
+  controls.addEventListener('start', () => { // the user took over
+    cameraTurnStart = null;
+    cameraIsUsers = true;
+  });
 
-  // Store initial camera position and target for reset functionality
-  initialCameraPosition = camera.position.clone();
-  initialCameraTarget = controls.target.clone();
+  updateProjection();
 
   // Add coordinate axes helper
   axesHelper = new THREE.AxesHelper(SPHERE_RADIUS + 50);
@@ -137,6 +158,23 @@ function setCameraMode(mode) {
   document.getElementById('orthographicCameraBtn').classList.toggle('active', camera === orthographicCamera);
 }
 
+// Call this when a plot is done
+function updateViewForPlot(is3D) {
+  plotIs3D = is3D;
+  if (is3D && !cameraIsUsers) {
+    setCameraMode('perspective');
+    cameraTurnStart = performance.now();
+  }
+  cameraIsUsers = true;
+}
+
+function turnCamera() {
+  const progress = Math.min((performance.now() - cameraTurnStart) / CAMERA_TURN_MS, 1);
+  const angle = THREE.MathUtils.smoothstep(progress, 0, 1);
+  camera.position.copy(getTurnedCameraPosition(angle));
+  if (progress === 1) cameraTurnStart = null;
+}
+
 function toggleScaffolding(visible) {
   axesHelper.visible = visible;
   document.getElementById('mouse-help').hidden = !visible;
@@ -147,6 +185,7 @@ function toggleScaffolding(visible) {
 
 function animate() {
   requestAnimationFrame(animate);
+  if (cameraTurnStart !== null) turnCamera();
   controls.update();
   if (plotPlayer) plotPlayer.update();
   if (polarPlayer) polarPlayer.updateBar();
@@ -259,19 +298,6 @@ function updateResetButtonVisibility() {
     }
 }
 
-// For text that goes into HTML. Error messages can quote the user's code, which may come from someone else's share link.
-function escapeHTML(text) {
-  return String(text).replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
-}
-
-function handleMathJSExpressionsError(error) {
-  if (error instanceof TextNotLoadedYet) throw error;
-  const errorDiv = document.getElementById('errorMessage');
-  errorDiv.innerHTML = `<span>${escapeHTML(error.name)}: ${escapeHTML(error.message)}.<br/><br/><i>for details, enable debug mode and try again</i></span>`;
-  throw error;
-}
-
-
 function hasKey(obj, key) {
   const type = obj === null ? 'null' : typeof obj;
   const className = (obj && obj.constructor && obj.constructor.name) || type;
@@ -329,11 +355,11 @@ function createTargetMeshes() {
   });
   targetMeshes = [];
   const showScaffolding = document.getElementById('scaffolding-toggle').checked;
-  for (let i = 0; i < targets.size()[0]; i++) {
+  for (const [x = 0, y = 0, z = 0] of targets.toArray()) { // targets can be 1D or 2D, like the points in drawPoints3D()
     const geometry = new THREE.SphereGeometry(4);
     const material = new THREE.MeshPhongMaterial({ color: 0x4285F4 });
     const vertexMesh = new THREE.Mesh(geometry, material);
-    vertexMesh.position.set(targets.get([i, 0]), targets.get([i, 1]), targets.get([i, 2]));
+    vertexMesh.position.set(x, y, z);
     vertexMesh.visible = showScaffolding;
     scene.add(vertexMesh);
     targetMeshes.push(vertexMesh);
@@ -352,36 +378,21 @@ function createTargetMeshes() {
   }
 }
 
-function highlightErrorCharacter(expression, error) {
-  let highlightedExpression = escapeHTML(expression);
-  const charMatch = error.message.match(/\(char (\d+)\)/);
-  if (charMatch) {
-    const charPos = parseInt(charMatch[1]) - 1;
-    if (charPos === expression.length) {
-      highlightedExpression = escapeHTML(expression) +
-        '<span class="error-highlight"> </span>';
-    } else {
-      highlightedExpression = escapeHTML(expression.slice(0, charPos)) +
-        '<span class="error-highlight">' +
-        escapeHTML(expression[charPos]) +
-        '</span>' +
-        escapeHTML(expression.slice(charPos + 1));
-    }
+// Checks a value that the user's code has set, so that a wrong one gives an error message that says so.
+// depth is how deeply nested it has to be: 1 for a list, 2 for a matrix, which is a list of lists.
+function checkNesting(value, depth, name, expected) {
+  if (!math.isMatrix(value) || value.size().length !== depth) {
+    throw new WrongValueError(`${name} has to be ${expected}, but it is ${formatValue(math, value)}.`);
   }
-  return highlightedExpression;
+}
+
+function checkTargetPoints(targetPoints) {
+  const isEmpty = math.isMatrix(targetPoints) && targetPoints.size()[0] === 0; // that means no targets
+  if (!isEmpty) checkNesting(targetPoints, 2, 'targetPoints', 'a matrix with one target per row, like [[0, 0, 0], [100, 200, 300]]');
 }
 
 // What fetchText() has loaded, by URL: the text, or an error if that failed, or a promise while it is still loading
 const fetchedTexts = new Map();
-
-// Thrown by fetchText() to stop the code until the text is there, see generateAndDraw()
-class TextNotLoadedYet extends Error {
-  constructor(url, loading) {
-    super(`fetchText() is still loading ${url}`);
-    this.url = url;
-    this.loading = loading;
-  }
-}
 
 async function loadText(url) {
   try {
@@ -400,7 +411,7 @@ function fetchText(url, pattern) {
   const text = fetchedTexts.get(url);
   if (text instanceof Promise) throw new TextNotLoadedYet(url, text);
   if (text instanceof Error) {
-    fetchedTexts.delete(url); // so that the next run tries again
+    queueMicrotask(() => fetchedTexts.delete(url)); // so that the next run tries again, but not runUserCode() when it looks for the cause
     throw text;
   }
   return pattern === undefined ? text : (text.match(new RegExp(pattern, 'gm')) ?? []).join('');
@@ -408,7 +419,7 @@ function fetchText(url, pattern) {
 
 let currentRun = null; // { scope, initializationCode } of the latest generation
 let currentGenerationId = 0;
-function generatePoints(debugMode, consumePoints) {
+function generatePoints(consumePoints) {
   const generationId = ++currentGenerationId;
 
   const nextVertexAndPointMathJSCodeString = document.getElementById("nextVertexAndPointMathJSCode").value;
@@ -432,11 +443,9 @@ function generatePoints(debugMode, consumePoints) {
     generateAndDraw.lastCode = nextVertexAndPointMathJSCodeString;
   }
 
-  const initializationMathJSCodeLines = initializationMathJSCodeString.split('\n');
-  const initializationCompiledExpressions = debugMode ? null : (() => { try { return math.compile(initializationMathJSCodeString); } catch (error) { handleMathJSExpressionsError(error); } })()
-
-  const nextVertexAndPointMathJSCodeLines = nextVertexAndPointMathJSCodeString.split('\n');
-  const compiledExpressions = debugMode ? null : (() => { try { return math.compile(nextVertexAndPointMathJSCodeString); } catch (error) { handleMathJSExpressionsError(error); } })();
+  const initializationStatements = parseStatements(math, initializationMathJSCodeString, 'Initialization code');
+  const nextPointStatements = parseStatements(math, nextVertexAndPointMathJSCodeString, 'Code to calculate the next point');
+  const allStatements = [...initializationStatements, ...nextPointStatements];
 
   let currentStep = 0;
 
@@ -480,31 +489,7 @@ function generatePoints(debugMode, consumePoints) {
   let firstTime = true;
 
   // Execute initialization code once per generation
-  if (initializationMathJSCodeString.trim()) {
-    if (!debugMode) {
-      try {
-        initializationCompiledExpressions.evaluate(scope);
-      } catch (error) { handleMathJSExpressionsError(error); }
-    } else {
-      for (const [index, expression] of initializationMathJSCodeLines.entries()) {
-        if (expression.trim()) {
-          try {
-            math.evaluate(expression, scope);
-          } catch (error) {
-            if (error instanceof TextNotLoadedYet) throw error;
-            const errorDiv = document.getElementById('errorMessage');
-            const highlightedExpression = highlightErrorCharacter(expression, error);
-            errorDiv.innerHTML = `
-              <span>Error in initialization code at line ${index+1}:</span>
-              <pre class="error-message">${highlightedExpression}</pre>
-              <span>${escapeHTML(error.name)}: ${escapeHTML(error.message)}</span>
-              <pre class="error-stack">${escapeHTML(error.stack)}</pre>`;
-            throw error;
-          }
-        }
-      }
-    }
-  }
+  runUserCode(math, initializationStatements, scope, allStatements);
 
   currentRun = { scope, initializationCode: initializationMathJSCodeString };
   soundControls.stopIfButtonIsGone();
@@ -532,6 +517,7 @@ function generatePoints(debugMode, consumePoints) {
     // default targets: spread (approximately, typically) evenly the desired number of targets around on the 3D unit sphere (genus 0), then scale
     scope['targetPoints'] = math.multiply(math.matrix(PointsOnNSphere.getEquidistantPointsOnNSphere(3, scope.targetsCount)), SPHERE_RADIUS);
   }
+  checkTargetPoints(scope.targetPoints);
   targets = scope['targetPoints'];
   createTargetMeshes();
   scope['targetPointsLength'] = targets.size()[0];
@@ -539,6 +525,15 @@ function generatePoints(debugMode, consumePoints) {
   const steps = scope.pointsCount;
 
   return new Promise((resolve, reject) => {
+    // Only the first chunk runs inside of the promise. Without this, errors in later ones would go nowhere.
+    function generateChunkOrReject() {
+      try {
+        generateChunk();
+      } catch (error) {
+        reject(error);
+      }
+    }
+
     function generateChunk() {
       if (generationId !== currentGenerationId) {
         reject(new Error('Generation cancelled'));
@@ -556,37 +551,16 @@ function generatePoints(debugMode, consumePoints) {
           console.log("i:", i);
           console.log("currentPoint:", scope.currentPoint);
         }
+        checkNesting(scope.currentPoint, 1, i === 0 ? 'currentPoint' : 'nextPoint', 'a list of coordinates, like [100, 200, 300]');
         currentPointArray = scope.currentPoint.toArray();
         const rawColor = scope.nextPointColor !== undefined ? scope.nextPointColor : scope.currentPointColor; // point color remains set across iterations by default
+        checkNesting(rawColor, 1, 'nextPointColor', 'a list of 3 or 4 numbers, like [255, 0, 0]');
         pointsPositions.push(currentPointArray);
         pointsRawColors.push(rawColor);
         pointsPitches.push(scope.nextPointPitch ?? scope.currentPointPitch); // like the color, it remains set
 
 
-        let resultSet = null;
-        if (!debugMode) {
-          try {
-            resultSet = compiledExpressions.evaluate(scope);
-          } catch (error) { handleMathJSExpressionsError(error); }
-        } else {
-          for (const [index, expression] of nextVertexAndPointMathJSCodeLines.entries()) {
-            try {
-              math.evaluate(expression, scope);
-            } catch (error) {
-              const errorDiv = document.getElementById('errorMessage');
-              const highlightedExpression = highlightErrorCharacter(expression, error);
-              errorDiv.innerHTML = `
-                <span>Error in the 'Code to calculate the next point' at line ${index+1}:</span>
-                <pre class="error-message">${highlightedExpression}</pre>
-                <span>${escapeHTML(error.name)}: ${escapeHTML(error.message)}</span>
-                <pre class="error-stack">${escapeHTML(error.stack)}</pre>`;
-              throw error;
-            }
-          }
-        }
-        if (showStuff) {
-          console.log("resultSet:", resultSet);
-        }
+        runUserCode(math, nextPointStatements, scope, allStatements);
 
         // Update currentPoint from nextPoint for next iteration
         if (scope.nextPoint !== undefined) {
@@ -596,6 +570,7 @@ function generatePoints(debugMode, consumePoints) {
 
         // MathJS users can change scope.targetPoints. If so we need to update scope.targetPointsLength. Note that this is the only good reason to have a global 'targets' variable.
         if (scope.targetPoints !== targets) {
+             checkTargetPoints(scope.targetPoints);
              targets = scope.targetPoints;
              scope.targetPointsLength = targets.size()[0]
         }
@@ -645,7 +620,7 @@ function generatePoints(debugMode, consumePoints) {
       currentStep = endStep;
       const goOn = () => {
         if (currentStep < steps) {
-          setTimeout(generateChunk, 0);
+          setTimeout(generateChunkOrReject, 0);
         } else {
           resolve();
         }
@@ -655,7 +630,7 @@ function generatePoints(debugMode, consumePoints) {
       if (consumed) consumed.then(goOn); else goOn();
     }
 
-    generateChunk();
+    generateChunkOrReject();
   });
 }
 
@@ -781,7 +756,6 @@ async function generateAndDraw(clearPoints = true) {
   await new Promise(resolve => setTimeout(resolve, 5));
 
   const generationId = currentGenerationId + 1;
-  const debugMode = document.getElementById('debugMode').checked;
 
   // Clear the write() log
   if (writeToDOMDiv) {
@@ -818,9 +792,12 @@ async function generateAndDraw(clearPoints = true) {
 
     toggleProgressIndicator(true);
 
+    let is3D = !clearPoints && plotIs3D; // when adding points, the old ones still count
     try {
       // TODO: consider putting the progress indicator thing in drawPoints3D() to simplify this call to generatePoints()
-      await generatePoints(debugMode, (progress, pointsPositions, pointsRawColors, pointsPitches, defaultAlphaValue) => {
+      await generatePoints((progress, pointsPositions, pointsRawColors, pointsPitches, defaultAlphaValue) => {
+        // Skip the first point: it's the arbitrary starting point, which can be 3D even if the code then makes only 2D points
+        is3D ||= pointsPositions.some((point, i) => i > 0 && point.length > 2);
         if (plotPlayer.isPlaying()) {
           toggleProgressIndicator(false); // this can go on for an hour, and the points can be seen to appear
           return plotPlayer.addPoints(pointsPositions, pointsRawColors, pointsPitches, defaultAlphaValue, progress === 1);
@@ -829,6 +806,7 @@ async function generateAndDraw(clearPoints = true) {
           `Generating points... ${Math.round(progress * 100)}%`;
         drawPoints3D(pointsPositions, pointsRawColors, pointsPitches, defaultAlphaValue);
       });
+      updateViewForPlot(is3D);
 
       toggleProgressIndicator(false);
     } catch (error) {
@@ -840,6 +818,9 @@ async function generateAndDraw(clearPoints = true) {
       }
       if (error.message !== 'Generation cancelled') {
         toggleProgressIndicator(false);
+        if (isUserCodeError(error)) {
+          showUserCodeError(document.getElementById('errorMessage'), error);
+        }
         throw error;
       }
       return;
@@ -967,9 +948,8 @@ function loadSharedCode() {
           );
         }
         controls.update();
-        if (shareData.camera.mode) { // older links don't have it
-          setCameraMode(shareData.camera.mode);
-        }
+        setCameraMode(shareData.camera.mode ?? 'perspective'); // older links don't have it
+        cameraIsUsers = true;
       }
 
     } catch (error) {
@@ -1038,7 +1018,8 @@ document.getElementById('shareBtn').addEventListener('click', async () => {
 });
 
 document.getElementById('resetCameraBtn').addEventListener('click', () => {
-  moveCamera(initialCameraPosition, initialCameraTarget);
+  cameraTurnStart = null;
+  moveCamera(plotIs3D ? CAMERA_POSITION_3D : FLAT_CAMERA_POSITION, CAMERA_TARGET);
 });
 
 document.getElementById('perspectiveCameraBtn').addEventListener('click', () => setCameraMode('perspective'));
@@ -1060,7 +1041,7 @@ polarPlayer = createPolarPlayer({
     positions: geometry.getAttribute('position').array.subarray(0, geometry.drawRange.count * 3),
     pitches: userData.pitches
   })),
-  getTargets: () => math.matrix(targets).toArray()
+  getTargets: () => math.matrix(targets).toArray().map(target => [0, 1, 2].map(k => target[k] ?? 0))  // targets can be 1D or 2D
 });
 plotPlayer = createPlotPlayer({
   scene,
