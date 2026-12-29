@@ -358,6 +358,42 @@ function checkNesting(value, depth, name, expected) {
   }
 }
 
+const cssColors = new Map(); // the ones that were used so far, because reading a color takes much longer than looking it up here
+const cssColorCanvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+
+// Turns a CSS color, like "red" or "#ff8800", into a matrix like [255, 136, 0], with the opacity as a 4th number if it's see-through.
+// Anything else is returned as it is.
+function readColor(color) {
+  if (typeof color !== 'string') return color;
+  if (!cssColors.has(color)) {
+    const rgb = readCSSColor(color);
+    cssColors.set(color, rgb ? math.matrix(rgb) : color);
+  }
+  return cssColors.get(color);
+}
+
+// Returns null if it isn't a CSS color
+function readCSSColor(color) {
+  // The browser reads it. It ignores a wrong color, and then what was there before is still there.
+  const canvas = cssColorCanvas;
+  const isIgnored = previous => {
+    canvas.fillStyle = previous;
+    canvas.fillStyle = color;
+    return canvas.fillStyle === previous;
+  };
+  if (isIgnored('#000000') && isIgnored('#ffffff')) return null;
+
+  // Most colors come back as "#ff8800", or as "rgba(255, 136, 0, 0.3)" if they are see-through
+  const style = canvas.fillStyle;
+  if (style.startsWith('#')) return [1, 3, 5].map(i => parseInt(style.slice(i, i + 2), 16));
+  if (style.startsWith('rgba(')) return style.slice(5, -1).split(',').map(Number);
+  // For the rest, like oklch(), paint a pixel and look at it
+  canvas.clearRect(0, 0, 1, 1);
+  canvas.fillRect(0, 0, 1, 1);
+  const [red, green, blue, alpha] = canvas.getImageData(0, 0, 1, 1).data;
+  return alpha === 255 ? [red, green, blue] : [red, green, blue, alpha / 255];
+}
+
 function checkTargetPoints(targetPoints) {
   const isEmpty = math.isMatrix(targetPoints) && targetPoints.size()[0] === 0; // that means no targets
   if (!isEmpty) checkNesting(targetPoints, 2, 'targetPoints', 'a matrix with one target per row, like [[0, 0, 0], [100, 200, 300]]');
@@ -491,8 +527,8 @@ function generatePoints(consumePoints) {
         }
         checkNesting(scope.currentPoint, 1, i === 0 ? 'currentPoint' : 'nextPoint', 'a list of coordinates, like [100, 200, 300]');
         currentPointArray = scope.currentPoint.toArray();
-        const rawColor = scope.nextPointColor !== undefined ? scope.nextPointColor : scope.currentPointColor; // point color remains set across iterations by default
-        checkNesting(rawColor, 1, 'nextPointColor', 'a list of 3 or 4 numbers, like [255, 0, 0]');
+        const rawColor = readColor(scope.nextPointColor !== undefined ? scope.nextPointColor : scope.currentPointColor); // point color remains set across iterations by default
+        checkNesting(rawColor, 1, 'nextPointColor', 'a list of 3 or 4 numbers, like [255, 0, 0], or a CSS color, like "red"');
         pointsPositions.push(currentPointArray);
         pointsRawColors.push(rawColor);
 

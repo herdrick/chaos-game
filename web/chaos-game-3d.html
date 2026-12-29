@@ -105,7 +105,7 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
       <strong>approximateEquidistantPointsOnSphere(count, dimensions)</strong>&nbsp;&nbsp;&nbsp;Returns a matrix of <code>count</code> points, one per row, spread as evenly as possible around a sphere of radius 1 (you'll probably want to scale that) centered on the origin. The spacing is exact for some counts, such as 4, 6, 8, and 12 in 3D, and approximate for most others. Example, for the initialization code: <code>targetPoints = approximateEquidistantPointsOnSphere(10, 3) * 500</code>.
     </li>
     <li>
-      <strong>nextPointColor</strong>&nbsp;&nbsp;&nbsp;If you set this variable to an RGB color, ex. <code>[255, 0, 0]</code>, the next point will be plotted in red. Example: <code>nextPointColor = [111, 200, 15]</code>. You can optionally add a fourth element, the opacity (aka alpha), a number between 0 and 1. Example: <code>nextPointColor = [111, 200, 15, 0.3]</code>. The default opacity is 1.0.
+      <strong>nextPointColor</strong>&nbsp;&nbsp;&nbsp;If you set this variable to an RGB color, ex. <code>[255, 0, 0]</code>, the next point will be plotted in red. Example: <code>nextPointColor = [111, 200, 15]</code>. You can optionally add a fourth element, the opacity (aka alpha), a number between 0 and 1. Example: <code>nextPointColor = [111, 200, 15, 0.3]</code>. The default opacity is 1.0. Any <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/color_value">CSS color</a> works too. Examples: <code>nextPointColor = "red"</code>, <code>nextPointColor = "#ff8800"</code>, <code>nextPointColor = "rgb(255 0 0 / 30%)"</code>.
     </li>
   </ul>
   <div class="advanced-examples">
@@ -190,7 +190,7 @@ nextPoint = currentPoint + scaledDelta
 <div id="errorMessage">
 </div>
 
-<script type="module" src="static/chaos-game-3d.js?v=387fd22"></script>
+<script type="module" src="static/chaos-game-3d.js?v=09f1fa9"></script>
 <div><small><a href="https://github.com/herdrick/chaos-game/">source</a>&nbsp;&nbsp;&nbsp;<a href="chaos-game.html">2D version</a></small></div>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ded2ae934bc48fcb280531fe7b8e22f"}'></script>
 </body>
