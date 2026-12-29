@@ -3,7 +3,8 @@ import { create, all } from 'https://cdn.jsdelivr.net/npm/mathjs@15/+esm';
 import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitControls.js';
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
-import { UserCodeError, compileUserCode, runUserCode, describeValue, showUserCodeError } from './user-code-errors.js?v=98589de';
+import { formatValue } from './mathjs-errors.js?v=bf3d029';
+import { WrongValueError, isUserCodeError, parseStatements, runUserCode, showUserCodeError } from './user-code-errors.js?v=d9e7011';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);
@@ -353,20 +354,20 @@ function createTargetMeshes() {
 function checkPoint(point, name) {
   const isNested = math.isMatrix(point) && point.size().length !== 1; // like [[100, 200, 300]]. As a starting point, that's harmless.
   if (!math.isMatrix(point) || (isNested && name === 'nextPoint')) {
-    throw new UserCodeError(`${name} has to be a list of coordinates, like [100, 200, 300], but it is ${describeValue(math, point)}.`);
+    throw new WrongValueError(`${name} has to be a list of coordinates, like [100, 200, 300], but it is ${formatValue(math, point)}.`);
   }
 }
 
 function checkColor(color) {
   if (!math.isMatrix(color)) {
-    throw new UserCodeError(`nextPointColor has to be a list of 3 or 4 numbers, like [255, 0, 0], but it is ${describeValue(math, color)}.`);
+    throw new WrongValueError(`nextPointColor has to be a list of 3 or 4 numbers, like [255, 0, 0], but it is ${formatValue(math, color)}.`);
   }
 }
 
 function checkTargetPoints(targetPoints) {
   // An empty matrix means no targets
   if (!math.isMatrix(targetPoints) || (targetPoints.size().length !== 2 && targetPoints.size()[0] !== 0)) {
-    throw new UserCodeError(`targetPoints has to be a matrix with one target per row, like [[0, 0, 0], [100, 200, 300]], but it is ${describeValue(math, targetPoints)}.`);
+    throw new WrongValueError(`targetPoints has to be a matrix with one target per row, like [[0, 0, 0], [100, 200, 300]], but it is ${formatValue(math, targetPoints)}.`);
   }
 }
 
@@ -394,8 +395,8 @@ function generatePoints(consumePoints) {
     generateAndDraw.lastCode = nextVertexAndPointMathJSCodeString;
   }
 
-  const initializationStatements = compileUserCode(math, initializationMathJSCodeString, 'Initialization code');
-  const nextPointStatements = compileUserCode(math, nextVertexAndPointMathJSCodeString, 'Code to calculate the next point');
+  const initializationStatements = parseStatements(math, initializationMathJSCodeString, 'Initialization code');
+  const nextPointStatements = parseStatements(math, nextVertexAndPointMathJSCodeString, 'Code to calculate the next point');
   const allStatements = [...initializationStatements, ...nextPointStatements];
 
   let currentStep = 0;
@@ -461,7 +462,7 @@ function generatePoints(consumePoints) {
   if (scope['targetPoints'] === undefined) {
     // default targets: spread (approximately, typically) evenly the desired number of targets around on the 3D unit sphere (genus 0), then scale
     if (!Number.isInteger(scope.targetsCount) || scope.targetsCount < 1) {
-      throw new UserCodeError(`targetsCount has to be a whole number, 1 or more, but it is ${describeValue(math, scope.targetsCount)}.`);
+      throw new WrongValueError(`targetsCount has to be a whole number, 1 or more, but it is ${formatValue(math, scope.targetsCount)}.`);
     }
     scope['targetPoints'] = math.multiply(math.matrix(PointsOnNSphere.getEquidistantPointsOnNSphere(3, scope.targetsCount)), SPHERE_RADIUS);
   }
@@ -710,7 +711,7 @@ async function generateAndDraw(clearPoints = true) {
     } catch (error) {
       if (error.message !== 'Generation cancelled') {
         toggleProgressIndicator(false);
-        if (error instanceof UserCodeError) {
+        if (isUserCodeError(error)) {
           showUserCodeError(document.getElementById('errorMessage'), error, debugMode);
         }
         throw error;
