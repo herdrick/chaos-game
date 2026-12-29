@@ -4,7 +4,7 @@ import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitControls.js';
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
 import { formatValue } from './mathjs-errors.js?v=e992cd6';
-import { WrongValueError, isUserCodeError, parseStatements, runUserCode, showUserCodeError } from './user-code-errors.js?v=a416916';
+import { WrongValueError, isUserCodeError, parseStatements, runUserCode, showUserCodeError } from './user-code-errors.js?v=ba935d3';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);
@@ -350,25 +350,17 @@ function createTargetMeshes() {
   }
 }
 
-// These check values that the user's code has set, so that a wrong one gives an error message that says so
-function checkPoint(point, name) {
-  const isNested = math.isMatrix(point) && point.size().length !== 1; // like [[100, 200, 300]]. As a starting point, that's harmless.
-  if (!math.isMatrix(point) || (isNested && name === 'nextPoint')) {
-    throw new WrongValueError(`${name} has to be a list of coordinates, like [100, 200, 300], but it is ${formatValue(math, point)}.`);
-  }
-}
-
-function checkColor(color) {
-  if (!math.isMatrix(color)) {
-    throw new WrongValueError(`nextPointColor has to be a list of 3 or 4 numbers, like [255, 0, 0], but it is ${formatValue(math, color)}.`);
+// Checks a value that the user's code has set, so that a wrong one gives an error message that says so.
+// depth is how deeply nested it has to be: 1 for a list, 2 for a matrix, which is a list of lists.
+function checkNesting(value, depth, name, expected) {
+  if (!math.isMatrix(value) || value.size().length !== depth) {
+    throw new WrongValueError(`${name} has to be ${expected}, but it is ${formatValue(math, value)}.`);
   }
 }
 
 function checkTargetPoints(targetPoints) {
-  // An empty matrix means no targets
-  if (!math.isMatrix(targetPoints) || (targetPoints.size().length !== 2 && targetPoints.size()[0] !== 0)) {
-    throw new WrongValueError(`targetPoints has to be a matrix with one target per row, like [[0, 0, 0], [100, 200, 300]], but it is ${formatValue(math, targetPoints)}.`);
-  }
+  const isEmpty = math.isMatrix(targetPoints) && targetPoints.size()[0] === 0; // that means no targets
+  if (!isEmpty) checkNesting(targetPoints, 2, 'targetPoints', 'a matrix with one target per row, like [[0, 0, 0], [100, 200, 300]]');
 }
 
 let currentGenerationId = 0;
@@ -497,10 +489,10 @@ function generatePoints(consumePoints) {
           console.log("i:", i);
           console.log("currentPoint:", scope.currentPoint);
         }
-        checkPoint(scope.currentPoint, i === 0 ? 'currentPoint' : 'nextPoint');
+        checkNesting(scope.currentPoint, 1, i === 0 ? 'currentPoint' : 'nextPoint', 'a list of coordinates, like [100, 200, 300]');
         currentPointArray = scope.currentPoint.toArray();
         const rawColor = scope.nextPointColor !== undefined ? scope.nextPointColor : scope.currentPointColor; // point color remains set across iterations by default
-        checkColor(rawColor);
+        checkNesting(rawColor, 1, 'nextPointColor', 'a list of 3 or 4 numbers, like [255, 0, 0]');
         pointsPositions.push(currentPointArray);
         pointsRawColors.push(rawColor);
 

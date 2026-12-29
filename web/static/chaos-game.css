@@ -208,6 +208,11 @@ label[for="initializationMathJSCode"] {
   border-radius: 2px;
 }
 
+.error-highlight-empty {
+  background-color: #ff3545;
+  padding: 0 4px;
+}
+
 #threejs-container {
   position: relative;
   width: 100%;

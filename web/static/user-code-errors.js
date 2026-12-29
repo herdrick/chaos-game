@@ -61,8 +61,12 @@ export function showUserCodeError(container, error) {
     const [start, end] = error.highlight ?? [0, 0];
     const mark = document.createElement('span');
     if (error.highlight) mark.className = 'error-highlight';
+    mark.textContent = error.code.slice(start, end);
     // The error can be at the end of a line, where there is no character to highlight
-    mark.textContent = error.code.slice(start, end).replace(/^\n?$/, error.highlight ? ' ' : '');
+    if (error.highlight && mark.textContent.trim() === '') {
+      mark.textContent = ' ';
+      mark.classList.add('error-highlight-empty');
+    }
     pre.append(error.code.slice(0, start), mark, error.code.slice(end));
   }
   add('div', error.message, 'error-explanation');
