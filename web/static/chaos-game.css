@@ -181,6 +181,10 @@ label[for="initializationMathJSCode"] {
   margin: 5px 0;
 }
 
+.error-explanation {
+  margin: 8px 0;
+}
+
 .error-stack {
   color: #665;
   background: #f5f5f5;

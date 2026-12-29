@@ -3,6 +3,7 @@ import { create, all } from 'https://cdn.jsdelivr.net/npm/mathjs@15/+esm';
 import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitControls.js';
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
+import { UserCodeError, compileUserCode, runUserCode, describeValue, showUserCodeError } from './user-code-errors.js?v=31173de';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);
@@ -231,18 +232,6 @@ function updateResetButtonVisibility() {
     }
 }
 
-// For text that goes into HTML. Error messages can quote the user's code, which may come from someone else's share link.
-function escapeHTML(text) {
-  return String(text).replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
-}
-
-function handleMathJSExpressionsError(error) {
-  const errorDiv = document.getElementById('errorMessage');
-  errorDiv.innerHTML = `<span>${escapeHTML(error.name)}: ${escapeHTML(error.message)}.<br/><br/><i>for details, enable debug mode and try again</i></span>`;
-  throw error;
-}
-
-
 function hasKey(obj, key) {
   const type = obj === null ? 'null' : typeof obj;
   const className = (obj && obj.constructor && obj.constructor.name) || type;
@@ -323,27 +312,29 @@ function createTargetMeshes() {
   }
 }
 
-function highlightErrorCharacter(expression, error) {
-  let highlightedExpression = escapeHTML(expression);
-  const charMatch = error.message.match(/\(char (\d+)\)/);
-  if (charMatch) {
-    const charPos = parseInt(charMatch[1]) - 1;
-    if (charPos === expression.length) {
-      highlightedExpression = escapeHTML(expression) +
-        '<span class="error-highlight"> </span>';
-    } else {
-      highlightedExpression = escapeHTML(expression.slice(0, charPos)) +
-        '<span class="error-highlight">' +
-        escapeHTML(expression[charPos]) +
-        '</span>' +
-        escapeHTML(expression.slice(charPos + 1));
-    }
+// These check values that the user's code has set, so that a wrong one gives an error message that says so
+function checkPoint(point, name) {
+  const isNested = math.isMatrix(point) && point.size().length !== 1; // like [[100, 200, 300]]. As a starting point, that's harmless.
+  if (!math.isMatrix(point) || (isNested && name === 'nextPoint')) {
+    throw new UserCodeError(`${name} has to be a list of coordinates, like [100, 200, 300], but it is ${describeValue(math, point)}.`);
   }
-  return highlightedExpression;
+}
+
+function checkColor(color) {
+  if (!math.isMatrix(color)) {
+    throw new UserCodeError(`nextPointColor has to be a list of 3 or 4 numbers, like [255, 0, 0], but it is ${describeValue(math, color)}.`);
+  }
+}
+
+function checkTargetPoints(targetPoints) {
+  // An empty matrix means no targets
+  if (!math.isMatrix(targetPoints) || (targetPoints.size().length !== 2 && targetPoints.size()[0] !== 0)) {
+    throw new UserCodeError(`targetPoints has to be a matrix with one target per row, like [[0, 0, 0], [100, 200, 300]], but it is ${describeValue(math, targetPoints)}.`);
+  }
 }
 
 let currentGenerationId = 0;
-function generatePoints(debugMode, consumePoints) {
+function generatePoints(consumePoints) {
   const generationId = ++currentGenerationId;
 
   const nextVertexAndPointMathJSCodeString = document.getElementById("nextVertexAndPointMathJSCode").value;
@@ -366,11 +357,9 @@ function generatePoints(debugMode, consumePoints) {
     generateAndDraw.lastCode = nextVertexAndPointMathJSCodeString;
   }
 
-  const initializationMathJSCodeLines = initializationMathJSCodeString.split('\n');
-  const initializationCompiledExpressions = debugMode ? null : (() => { try { return math.compile(initializationMathJSCodeString); } catch (error) { handleMathJSExpressionsError(error); } })()
-
-  const nextVertexAndPointMathJSCodeLines = nextVertexAndPointMathJSCodeString.split('\n');
-  const compiledExpressions = debugMode ? null : (() => { try { return math.compile(nextVertexAndPointMathJSCodeString); } catch (error) { handleMathJSExpressionsError(error); } })();
+  const initializationStatements = compileUserCode(math, initializationMathJSCodeString, 'Initialization code');
+  const nextPointStatements = compileUserCode(math, nextVertexAndPointMathJSCodeString, 'Code to calculate the next point');
+  const errorContext = { allStatements: [...initializationStatements, ...nextPointStatements], startingPoint: undefined };
 
   let currentStep = 0;
 
@@ -411,30 +400,8 @@ function generatePoints(debugMode, consumePoints) {
   let firstTime = true;
 
   // Execute initialization code once per generation
-  if (initializationMathJSCodeString.trim()) {
-    if (!debugMode) {
-      try {
-        initializationCompiledExpressions.evaluate(scope);
-      } catch (error) { handleMathJSExpressionsError(error); }
-    } else {
-      for (const [index, expression] of initializationMathJSCodeLines.entries()) {
-        if (expression.trim()) {
-          try {
-            math.evaluate(expression, scope);
-          } catch (error) {
-            const errorDiv = document.getElementById('errorMessage');
-            const highlightedExpression = highlightErrorCharacter(expression, error);
-            errorDiv.innerHTML = `
-              <span>Error in initialization code at line ${index+1}:</span>
-              <pre class="error-message">${highlightedExpression}</pre>
-              <span>${escapeHTML(error.name)}: ${escapeHTML(error.message)}</span>
-              <pre class="error-stack">${escapeHTML(error.stack)}</pre>`;
-            throw error;
-          }
-        }
-      }
-    }
-  }
+  runUserCode(math, initializationStatements, scope, errorContext);
+  errorContext.startingPoint = scope.currentPoint;
 
   // Fallback defaults for user-settable values
   const DEFAULT_TARGETS_COUNT = 4;
@@ -457,8 +424,12 @@ function generatePoints(debugMode, consumePoints) {
   // Update scope with current target points after initialization MathJS executes
   if (scope['targetPoints'] === undefined) {
     // default targets: spread (approximately, typically) evenly the desired number of targets around on the 3D unit sphere (genus 0), then scale
+    if (!Number.isInteger(scope.targetsCount) || scope.targetsCount < 1) {
+      throw new UserCodeError(`targetsCount has to be a whole number, 1 or more, but it is ${describeValue(math, scope.targetsCount)}.`);
+    }
     scope['targetPoints'] = math.multiply(math.matrix(PointsOnNSphere.getEquidistantPointsOnNSphere(3, scope.targetsCount)), SPHERE_RADIUS);
   }
+  checkTargetPoints(scope.targetPoints);
   targets = scope['targetPoints'];
   createTargetMeshes();
   scope['targetPointsLength'] = targets.size()[0];
@@ -467,6 +438,15 @@ function generatePoints(debugMode, consumePoints) {
   const defaultAlphaValue = scope.opacity;
 
   return new Promise((resolve, reject) => {
+    // Only the first chunk runs inside of the promise. Without this, errors in later ones would go nowhere.
+    function generateChunkOrReject() {
+      try {
+        generateChunk();
+      } catch (error) {
+        reject(error);
+      }
+    }
+
     function generateChunk() {
       if (generationId !== currentGenerationId) {
         reject(new Error('Generation cancelled'));
@@ -483,36 +463,15 @@ function generatePoints(debugMode, consumePoints) {
           console.log("i:", i);
           console.log("currentPoint:", scope.currentPoint);
         }
+        checkPoint(scope.currentPoint, i === 0 ? 'currentPoint' : 'nextPoint');
         currentPointArray = scope.currentPoint.toArray();
         const rawColor = scope.nextPointColor !== undefined ? scope.nextPointColor : scope.currentPointColor; // point color remains set across iterations by default
+        checkColor(rawColor);
         pointsPositions.push(currentPointArray);
         pointsRawColors.push(rawColor);
 
 
-        let resultSet = null;
-        if (!debugMode) {
-          try {
-            resultSet = compiledExpressions.evaluate(scope);
-          } catch (error) { handleMathJSExpressionsError(error); }
-        } else {
-          for (const [index, expression] of nextVertexAndPointMathJSCodeLines.entries()) {
-            try {
-              math.evaluate(expression, scope);
-            } catch (error) {
-              const errorDiv = document.getElementById('errorMessage');
-              const highlightedExpression = highlightErrorCharacter(expression, error);
-              errorDiv.innerHTML = `
-                <span>Error in the 'Code to calculate the next point' at line ${index+1}:</span>
-                <pre class="error-message">${highlightedExpression}</pre>
-                <span>${escapeHTML(error.name)}: ${escapeHTML(error.message)}</span>
-                <pre class="error-stack">${escapeHTML(error.stack)}</pre>`;
-              throw error;
-            }
-          }
-        }
-        if (showStuff) {
-          console.log("resultSet:", resultSet);
-        }
+        runUserCode(math, nextPointStatements, scope, errorContext);
 
         // Update currentPoint from nextPoint for next iteration
         if (scope.nextPoint !== undefined) {
@@ -522,6 +481,7 @@ function generatePoints(debugMode, consumePoints) {
 
         // MathJS users can change scope.targetPoints. If so we need to update scope.targetPointsLength. Note that this is the only good reason to have a global 'targets' variable.
         if (scope.targetPoints !== targets) {
+             checkTargetPoints(scope.targetPoints);
              targets = scope.targetPoints;
              scope.targetPointsLength = targets.size()[0]
         }
@@ -568,13 +528,13 @@ function generatePoints(debugMode, consumePoints) {
       consumePoints(currentStep / steps, pointsPositions, pointsRawColors, defaultAlphaValue);
 
       if (currentStep < steps) {
-        setTimeout(generateChunk, 0);
+        setTimeout(generateChunkOrReject, 0);
       } else {
         resolve();
       }
     }
 
-    generateChunk();
+    generateChunkOrReject();
   });
 }
 
@@ -698,7 +658,7 @@ async function generateAndDraw(clearPoints = true) {
 
     try {
       // TODO: consider putting the progress indicator thing in drawPoints3D() to simplify this call to generatePoints()
-      await generatePoints(debugMode, (progress, pointsPositions, pointsRawColors, defaultAlphaValue) => {
+      await generatePoints((progress, pointsPositions, pointsRawColors, defaultAlphaValue) => {
         document.getElementById('progress-indicator').textContent =
           `Generating points... ${Math.round(progress * 100)}%`;
         drawPoints3D(pointsPositions, pointsRawColors, defaultAlphaValue);
@@ -710,6 +670,9 @@ async function generateAndDraw(clearPoints = true) {
     } catch (error) {
       if (error.message !== 'Generation cancelled') {
         toggleProgressIndicator(false);
+        if (error instanceof UserCodeError) {
+          showUserCodeError(document.getElementById('errorMessage'), error, debugMode);
+        }
         throw error;
       }
       return;
