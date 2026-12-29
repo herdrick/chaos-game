@@ -210,7 +210,11 @@ howFar = createSlider("How far to go toward the target", 0, 1.4, 0.5)
 n = 0
 
 createPlayButton("Play", "plotted")
-pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)</span>
+pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)
+toneDuration = createSlider("Tone duration (milliseconds)", 1, 1000, 150, false) / 1000
+lowestPitch = createSlider("Lowest pitch (Hz)", 20, 1000, 110, false)
+octaves = createSlider("Octaves", 1, 10, 4, false)
+volume = createSlider("Volume (dB)", -40, 40, 6, false)</span>
 
 # Put the rest of the code in the main pane
 <span class="exampleMainCode"># instead of picking a random target: write n in binary and count the ones
@@ -234,7 +238,11 @@ n = 0
 place = 0
 
 createPlayButton("Play", "plotted")
-pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)</span>
+pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)
+toneDuration = createSlider("Tone duration (milliseconds)", 1, 1000, 150, false) / 1000
+lowestPitch = createSlider("Lowest pitch (Hz)", 20, 1000, 110, false)
+octaves = createSlider("Octaves", 1, 10, 4, false)
+volume = createSlider("Volume (dB)", -40, 40, 6, false)</span>
 
 # Put the rest of the code in the main pane
 <span class="exampleMainCode"># instead of picking a random target: count 1, 2, 3... in base 4 (or however many targets there are),
@@ -257,7 +265,6 @@ nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</span></pre>
 dna = fetchText("https://raw.githubusercontent.com/NBISweden/GenErode/f0d507ea53718ae2a851c3ac9ed3a9522963f9d1/data/mitogenomes/human_NC_012920.fasta", "^[ACGTN]+$")
 dnaLength = size(dna)[1]
 targetOf = {A: 1, C: 2, G: 3, T: 4}
-pitchOf = {A: noteToHz("A3"), C: noteToHz("C4"), G: noteToHz("G4"), T: noteToHz("D5")}
 currentPoint = [0, 0, 0]
 pointsCount = createSlider("Points", 0, 300000, 16569, {step: 1, display: "inline"})
 opacity = createSlider("Opacity (0.0 - 1.0)", .01, 1, 1, {step: 0.01, display: "inline"})
@@ -265,7 +272,13 @@ howFar = createSlider("How far to go toward the target", 0, 1.4, 0.5)
 n = 0
 
 createPlayButton("Play", "plotted")
-pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)</span>
+pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)
+toneDuration = createSlider("Tone duration (milliseconds)", 1, 1000, 150, false) / 1000
+volume = createSlider("Volume (dB)", -40, 40, 6, false)
+# without false, because these two change the pitches that are set below: a new plot starts when you slide them
+lowestPitch = createSlider("Lowest pitch (Hz)", 20, 1000, 220)
+octaves = createSlider("Octaves", 1, 10, 1.42)
+pitchOf = {A: lowestPitch, C: lowestPitch * 2^(octaves * 3/17), G: lowestPitch * 2^(octaves * 10/17), T: lowestPitch * 2^octaves}</span>
 
 # Put the rest of the code in the main pane
 <span class="exampleMainCode">letter = dna[mod(n, dnaLength) + 1]  # starts over at the end
@@ -289,8 +302,10 @@ nextTargetIndex = 1
 
 createPlayButton("Play", "plotted")
 pointsPerSecond = createSlider("Points per second", 1, 1000, 100, false)
-toneDuration = 0.1  # seconds
-volume = 0  # dB</span>
+toneDuration = createSlider("Tone duration (milliseconds)", 1, 1000, 100, false) / 1000
+lowestPitch = createSlider("Lowest pitch (Hz)", 20, 1000, 110, false)
+octaves = createSlider("Octaves", 1, 10, 4, false)
+volume = createSlider("Volume (dB)", -40, 40, 0, false)</span>
 
 # Put the rest of the code in the main pane
 <span class="exampleMainCode"># keep going toward the same target, and only now and then pick another
@@ -311,7 +326,11 @@ direction = [1, 0, 0]
 n = 0
 
 createPlayButton("Play", "plotted")
-pointsPerSecond = createSlider("Points per second", 1, 1000, 12, false)</span>
+pointsPerSecond = createSlider("Points per second", 1, 1000, 12, false)
+toneDuration = createSlider("Tone duration (milliseconds)", 1, 1000, 150, false) / 1000
+lowestPitch = createSlider("Lowest pitch (Hz)", 20, 1000, 110, false)
+octaves = createSlider("Octaves", 1, 10, 4, false)
+volume = createSlider("Volume (dB)", -40, 40, 6, false)</span>
 
 # Put the rest of the code in the main pane
 <span class="exampleMainCode"># walk one step, then turn left or right, like a strip of paper that was folded in half again and again
@@ -335,8 +354,10 @@ currentPoint = [p[1], p[2], p[3] - 25] * scale
 
 createPlayButton("Play", "plotted")
 pointsPerSecond = createSlider("Points per second", 1, 1000, 100, false)
-toneDuration = 0.1  # seconds
-volume = 0  # dB</span>
+toneDuration = createSlider("Tone duration (milliseconds)", 1, 1000, 100, false) / 1000
+lowestPitch = createSlider("Lowest pitch (Hz)", 20, 1000, 110, false)
+octaves = createSlider("Octaves", 1, 10, 4, false)
+volume = createSlider("Volume (dB)", -40, 40, 0, false)</span>
 
 # Put the rest of the code in the main pane
 <span class="exampleMainCode"># follow the flow for one small step
@@ -361,9 +382,10 @@ currentPoint = p * scale
 
 createPlayButton("Play", "plotted")
 pointsPerSecond = createSlider("Points per second", 1, 1000, 100, false)
-toneDuration = 0.1  # seconds
-volume = 0  # dB
-octaves = 2</span>
+toneDuration = createSlider("Tone duration (milliseconds)", 1, 1000, 100, false) / 1000
+lowestPitch = createSlider("Lowest pitch (Hz)", 20, 1000, 110, false)
+octaves = createSlider("Octaves", 1, 10, 2, false)
+volume = createSlider("Volume (dB)", -40, 40, 0, false)</span>
 
 # Put the rest of the code in the main pane
 <span class="exampleMainCode"># follow the flow for one small step
@@ -387,7 +409,11 @@ p = [start, 0]
 currentPoint = [p[1], p[2], 0] * scale
 
 createPlayButton("Play", "plotted")
-pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)</span>
+pointsPerSecond = createSlider("Points per second", 1, 1000, 8, false)
+toneDuration = createSlider("Tone duration (milliseconds)", 1, 1000, 150, false) / 1000
+lowestPitch = createSlider("Lowest pitch (Hz)", 20, 1000, 110, false)
+octaves = createSlider("Octaves", 1, 10, 4, false)
+volume = createSlider("Volume (dB)", -40, 40, 6, false)</span>
 
 # Put the rest of the code in the main pane
 <span class="exampleMainCode"># rotate, with a bend that depends on x
