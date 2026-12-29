@@ -199,7 +199,7 @@ nextTarget = targetPoints[nextTargetIndex, :]
 nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</span></pre>
   </div>
   <div class="codeBlock">
-    Advanced example - Chaos game without the chance: The order of the targets never repeats, but only a small part of the fractal is ever visited. About the <a href="https://en.wikipedia.org/wiki/Thue%E2%80%93Morse_sequence">Thue-Morse sequence</a>.
+    Advanced example - Chaos game without the chance: The order of the targets never repeats, but most parts of the fractal are never visited, however long it runs. About the <a href="https://en.wikipedia.org/wiki/Thue%E2%80%93Morse_sequence">Thue-Morse sequence</a>.
     <pre class="codeExample">
 # Put this chunk in the "Initialization code" pane.
 <span class="exampleInitCode">currentPoint = [0, 0, 0]
@@ -226,7 +226,7 @@ nextTarget = targetPoints[nextTargetIndex, :]
 nextPoint = currentPoint + (nextTarget - currentPoint) * howFar</span></pre>
   </div>
   <div class="codeBlock">
-    Advanced example - Chaos game that counts: No chance here either, but this one does visit the whole fractal. About the <a href="https://en.wikipedia.org/wiki/Champernowne_constant">Champernowne sequence</a>.
+    Advanced example - Chaos game that counts: No chance here either, but this one eventually gets into every part of the fractal, however small. About the <a href="https://en.wikipedia.org/wiki/Champernowne_constant">Champernowne sequence</a>.
     <pre class="codeExample">
 # Put this chunk in the "Initialization code" pane.
 <span class="exampleInitCode">currentPoint = [0, 0, 0]
