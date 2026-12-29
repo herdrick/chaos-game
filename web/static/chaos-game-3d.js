@@ -3,8 +3,11 @@ import { create, all } from 'https://cdn.jsdelivr.net/npm/mathjs@15/+esm';
 import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitControls.js';
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
+import { createSoundControls, noteToHz } from './sound-controls.js';
+import { createPolarPlayer } from './polar-player.js';
+import { createPlotPlayer, POINTS_PER_BATCH } from './plot-player.js';
 import { formatValue } from './mathjs-errors.js?v=e992cd6';
-import { WrongValueError, isUserCodeError, parseStatements, runUserCode, showUserCodeError } from './user-code-errors.js?v=ba935d3';
+import { TextNotLoadedYet, WrongValueError, isUserCodeError, parseStatements, runUserCode, showUserCodeError } from './user-code-errors.js?v=c1ddd29';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);
@@ -27,6 +30,8 @@ let plotIs3D = false;
 let cameraIsUsers = false; // true once the first plot is done, a share link set the camera, or the user moved it
 let cameraTurnStart = null; // the time when the turn started, or null if the camera isn't turning
 let axesHelper = null;
+let polarPlayer = null;
+let plotPlayer = null;
 
 // MathJS system variables (from 2D version)
 const SPHERE_RADIUS = 500;
@@ -182,6 +187,8 @@ function animate() {
   requestAnimationFrame(animate);
   if (cameraTurnStart !== null) turnCamera();
   controls.update();
+  if (plotPlayer) plotPlayer.update();
+  if (polarPlayer) polarPlayer.updateBar();
   renderer.render(scene, camera);
 }
 
@@ -217,6 +224,7 @@ function createUserControl(label, min, max, defaultValue, clearPointsWhenChanged
     connect: true,
     range: {'min': min, 'max': max},
     step: 0.01,  // i wanted to try 0.1 but anything less granular than the value which was used when a Share link is created can cause a hard to fix problem: the value can be out of phase with multiples of the new step. We have legacy links out there that were created with step 0.01.
+    format: { to: value => Number(value.toFixed(10)), from: Number },  // without this, values are rounded to 2 decimals
     ...sliderOptions  // this can contain 'step' in which case it overrides the above value of 0.01 (or whatever the user wrongly specifies)
   });
   sliderInstances.set(label, slider.noUiSlider);
@@ -229,7 +237,8 @@ function createUserControl(label, min, max, defaultValue, clearPointsWhenChanged
   }
 
   slidersValuesCache.set(label, slider.noUiSlider.get());
-  valueDisplay.innerHTML = '<big>' + parseFloat(defaultValue).toFixed(sliderDisplayPrecision) + '</big>';
+  valueDisplay.innerHTML = '<big>' + slidersValuesCache.get(label).toFixed(sliderDisplayPrecision) + '</big>';
+  updateResetButtonVisibility();
 
   slider.noUiSlider.on('update', function(values) {
     const newValue = parseFloat(values[0]);
@@ -243,13 +252,32 @@ function createUserControl(label, min, max, defaultValue, clearPointsWhenChanged
         clearTimeout(generateAndDraw.regenerateTimeout);
         generateAndDraw.regenerateTimeout = setTimeout(() => generateAndDraw(true), 200);
       } else {
-        clearTimeout(generateAndDraw.regenerateTimeout);
-        generateAndDraw.regenerateTimeout = setTimeout(() => generateAndDraw(false), 200);
+        applySliderValue(label);
       }
     }
   });
 
   return container;
+}
+
+// Puts the new value of a slider into the variables of the current run, without starting a new one. If points are still
+// being plotted then the rest of them use it, and sound uses it right away.
+function applySliderValue(label) {
+  if (!currentRun) return;
+  const { scope, initializationCode } = currentRun;
+  const node = math.parse(initializationCode);
+  const statements = node.isBlockNode ? node.blocks.map(block => block.node) : [node];
+  const isThisSlider = n => n.isFunctionNode && n.fn.name === 'createSlider' && (!n.args[0]?.isConstantNode || n.args[0].value === label);
+
+  // Run the statement that has the slider again, and then the ones that depend on a variable that this changed
+  const changed = new Set();
+  for (const statement of statements) {
+    if (statement.filter(n => isThisSlider(n) || (n.isSymbolNode && changed.has(n.name))).length === 0) continue;
+    const name = statement.isAssignmentNode ? statement.object.name : null;
+    const oldValue = scope[name];
+    statement.evaluate(scope);
+    if (name && scope[name] !== oldValue) changed.add(name);
+  }
 }
 
 function resetAllSliders() {
@@ -363,6 +391,33 @@ function checkTargetPoints(targetPoints) {
   if (!isEmpty) checkNesting(targetPoints, 2, 'targetPoints', 'a matrix with one target per row, like [[0, 0, 0], [100, 200, 300]]');
 }
 
+// What fetchText() has loaded, by URL: the text, or an error if that failed, or a promise while it is still loading
+const fetchedTexts = new Map();
+
+async function loadText(url) {
+  try {
+    const response = await fetch(url, { credentials: 'omit' });
+    if (!response.ok) throw new Error(`status ${response.status}`);
+    fetchedTexts.set(url, await response.text());
+  } catch (error) {
+    fetchedTexts.set(url, new Error(`fetchText() couldn't load ${url} (${error.message})`));
+  }
+}
+
+// MathJS code can't wait for anything. So the first call starts loading and throws, and when the text has arrived all the
+// code runs again from the start.
+function fetchText(url, pattern) {
+  if (!fetchedTexts.has(url)) fetchedTexts.set(url, loadText(url));
+  const text = fetchedTexts.get(url);
+  if (text instanceof Promise) throw new TextNotLoadedYet(url, text);
+  if (text instanceof Error) {
+    queueMicrotask(() => fetchedTexts.delete(url)); // so that the next run tries again, but not runUserCode() when it looks for the cause
+    throw text;
+  }
+  return pattern === undefined ? text : (text.match(new RegExp(pattern, 'gm')) ?? []).join('');
+}
+
+let currentRun = null; // { scope, initializationCode } of the latest generation
 let currentGenerationId = 0;
 function generatePoints(consumePoints) {
   const generationId = ++currentGenerationId;
@@ -382,6 +437,7 @@ function generatePoints(consumePoints) {
     document.getElementById('sliders').innerHTML = '';
     slidersValuesCache.clear();
     sliderInstances.clear();
+    soundControls.removePlayButtons();
     updateResetButtonVisibility();
     generateAndDraw.lastInitCode = initializationMathJSCodeString;
     generateAndDraw.lastCode = nextVertexAndPointMathJSCodeString;
@@ -399,6 +455,9 @@ function generatePoints(consumePoints) {
     currentPointColor: math.matrix([255, 255, 255]),
     hasKey: hasKey,
     write: writeToDOM,
+    fetchText: fetchText,
+    noteToHz: noteToHz,
+    createPlayButton: soundControls.addPlayButton,
     createSlider: function(label, min, max, defaultValue, options = {}) {
       // Backward compatibility: if options is a boolean, convert it
       if (typeof options === 'boolean') {
@@ -432,6 +491,9 @@ function generatePoints(consumePoints) {
   // Execute initialization code once per generation
   runUserCode(math, initializationStatements, scope, allStatements);
 
+  currentRun = { scope, initializationCode: initializationMathJSCodeString };
+  soundControls.stopIfButtonIsGone();
+
   // Fallback defaults for user-settable values
   const DEFAULT_TARGETS_COUNT = 4;
   const DEFAULT_POINTS_COUNT = 100000;
@@ -461,7 +523,6 @@ function generatePoints(consumePoints) {
   scope['targetPointsLength'] = targets.size()[0];
 
   const steps = scope.pointsCount;
-  const defaultAlphaValue = scope.opacity;
 
   return new Promise((resolve, reject) => {
     // Only the first chunk runs inside of the promise. Without this, errors in later ones would go nowhere.
@@ -480,7 +541,8 @@ function generatePoints(consumePoints) {
       }
       const pointsPositions = [];
       const pointsRawColors = [];
-      const endStep = Math.min(currentStep + CHUNK_SIZE, steps);
+      const pointsPitches = []; // undefined unless the user's code sets them
+      const endStep = Math.min(currentStep + (plotPlayer.isPlaying() ? POINTS_PER_BATCH : CHUNK_SIZE), steps);
       for (let i = currentStep; i < endStep; i++) {
         let currentPointArray = null;
         writeToDOMCurrentOutput = [];
@@ -495,6 +557,7 @@ function generatePoints(consumePoints) {
         checkNesting(rawColor, 1, 'nextPointColor', 'a list of 3 or 4 numbers, like [255, 0, 0]');
         pointsPositions.push(currentPointArray);
         pointsRawColors.push(rawColor);
+        pointsPitches.push(scope.nextPointPitch ?? scope.currentPointPitch); // like the color, it remains set
 
 
         runUserCode(math, nextPointStatements, scope, allStatements);
@@ -514,6 +577,10 @@ function generatePoints(consumePoints) {
         if (scope.nextPointColor !== undefined) {
           scope.currentPointColor = scope.nextPointColor;
           scope.nextPointColor = undefined;
+        }
+        if (scope.nextPointPitch !== undefined) {
+          scope.currentPointPitch = scope.nextPointPitch;
+          scope.nextPointPitch = undefined;
         }
 
         // Handle write() output repetition logic (from 2D version)
@@ -551,13 +618,16 @@ function generatePoints(consumePoints) {
       }
 
       currentStep = endStep;
-      consumePoints(currentStep / steps, pointsPositions, pointsRawColors, defaultAlphaValue);
-
-      if (currentStep < steps) {
-        setTimeout(generateChunkOrReject, 0);
-      } else {
-        resolve();
-      }
+      const goOn = () => {
+        if (currentStep < steps) {
+          setTimeout(generateChunkOrReject, 0);
+        } else {
+          resolve();
+        }
+      };
+      // When the points are played as sound, this is a promise to wait for
+      const consumed = consumePoints(currentStep / steps, pointsPositions, pointsRawColors, pointsPitches, scope.opacity);
+      if (consumed) consumed.then(goOn); else goOn();
     }
 
     generateChunkOrReject();
@@ -582,7 +652,8 @@ const unpackRGBA = k => ({
 });
 
 /* This function gained, in commit ffc3d34, a important opt for the end user -- clamped colors to 0 thru 255, ints only. This greatly reduced mesh count for some MathJS code. But also ChatGPT did a lot of general opt which appears to have done nothing in the usual case, see "... No noticeable speedup in this https://tinyurl.com/43b4wn2j" in that commit's msg. So be aware that simplifying this function should always be on the table. Details: https://github.com/herdrick/chaos-game/issues/83 */
-function drawPoints3D(pointsPositions, pointsColors, defaultAlpha) {
+// growingMeshes: optional map to keep meshes in between calls. With it, points are added to the mesh of their color. Without it, every call makes new meshes, which is too many when there are only a few points per call.
+function drawPoints3D(pointsPositions, pointsColors, pointsPitches, defaultAlpha, growingMeshes = null) {
   const groups = new Map();
 
   for (let i = 0; i < pointsPositions.length; i++) {
@@ -598,19 +669,19 @@ function drawPoints3D(pointsPositions, pointsColors, defaultAlpha) {
     const key = packRGBA(r, g, b, aByte);
     let bucket = groups.get(key);
     if (bucket === undefined) {
-      bucket = [];
+      bucket = { positions: [], pitches: [] };
       groups.set(key, bucket);
     }
-    bucket.push(pointsPositions[i]);
+    bucket.positions.push(pointsPositions[i]);
+    bucket.pitches.push(pointsPitches[i]);
   }
 
   // Build one mesh per group key
-  for (const [key, group] of groups) {
+  for (const [key, { positions: group, pitches }] of groups) {
     const { r, g, b, aByte } = unpackRGBA(key);
     const alphaFloat = aByte / 255;
     if (alphaFloat === 0) continue;
 
-    const geometry = new THREE.BufferGeometry();
     const positions = new Float32Array(group.length * 3);
     for (let i = 0; i < group.length; i++) {
       const p = group[i];
@@ -619,6 +690,15 @@ function drawPoints3D(pointsPositions, pointsColors, defaultAlpha) {
       positions[idx + 1] = p[1] ?? 0; // if this is a 1D point, then y=0
       positions[idx + 2] = p[2] ?? 0; // if this is a 2D point, then z=0
     }
+
+    if (growingMeshes?.has(key)) {
+      const mesh = growingMeshes.get(key);
+      appendPositions(mesh, positions);
+      for (const pitch of pitches) mesh.userData.pitches.push(pitch);
+      continue;
+    }
+
+    const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
     const material = new THREE.PointsMaterial({
@@ -631,8 +711,34 @@ function drawPoints3D(pointsPositions, pointsColors, defaultAlpha) {
     });
 
     const mesh = new THREE.Points(geometry, material);
+    mesh.userData.pitches = pitches;
     scene.add(mesh);
+    if (growingMeshes) {
+      geometry.setDrawRange(0, group.length);
+      mesh.frustumCulled = false; // its bounds would have to be calculated again every time it grows
+      growingMeshes.set(key, mesh);
+    }
   }
+  polarPlayer.plotChanged();
+}
+
+// The position array has room to spare at the end, so that it doesn't have to be replaced every time. The draw range says how much is in use.
+function appendPositions(mesh, positions) {
+  const used = mesh.geometry.drawRange.count * 3;
+  const needed = used + positions.length;
+  let attribute = mesh.geometry.getAttribute('position');
+  if (needed > attribute.array.length) {
+    const array = new Float32Array(Math.max(needed * 2, 3000));
+    array.set(attribute.array.subarray(0, used));
+    attribute = new THREE.BufferAttribute(array, 3);
+    mesh.geometry.dispose();
+    mesh.geometry = new THREE.BufferGeometry();
+    mesh.geometry.setAttribute('position', attribute);
+  }
+  attribute.array.set(positions, used);
+  attribute.addUpdateRange(used, positions.length);
+  attribute.needsUpdate = true;
+  mesh.geometry.setDrawRange(0, needed / 3);
 }
 
 
@@ -641,6 +747,8 @@ function toggleProgressIndicator(show) {
   const progressIndicator = document.getElementById('progress-indicator');
   progressIndicator.style.display = show ? 'block' : 'none';
 }
+
+const plottedMeshes = new Map(); // for the points of the current run that are plotted with sound, see drawPoints3D()
 
 async function generateAndDraw(clearPoints = true) {
   // Yield before touching anything. There must be no await between here and generatePoints(), which is what cancels
@@ -666,6 +774,8 @@ async function generateAndDraw(clearPoints = true) {
   document.getElementById('stopBtn').style.display = 'inline-block';
 
   try {
+    plotPlayer.reset();
+    plottedMeshes.clear();
 
     // Clear existing points only if requested
     if (clearPoints) {
@@ -675,6 +785,7 @@ async function generateAndDraw(clearPoints = true) {
         if (points.geometry) points.geometry.dispose();
         if (points.material) points.material.dispose();
       });
+      polarPlayer.plotChanged();
       // Also clear the canvas buffer
       renderer.clear();
     }
@@ -684,19 +795,27 @@ async function generateAndDraw(clearPoints = true) {
     let is3D = !clearPoints && plotIs3D; // when adding points, the old ones still count
     try {
       // TODO: consider putting the progress indicator thing in drawPoints3D() to simplify this call to generatePoints()
-      await generatePoints((progress, pointsPositions, pointsRawColors, defaultAlphaValue) => {
-        document.getElementById('progress-indicator').textContent =
-          `Generating points... ${Math.round(progress * 100)}%`;
-        drawPoints3D(pointsPositions, pointsRawColors, defaultAlphaValue);
+      await generatePoints((progress, pointsPositions, pointsRawColors, pointsPitches, defaultAlphaValue) => {
         // Skip the first point: it's the arbitrary starting point, which can be 3D even if the code then makes only 2D points
         is3D ||= pointsPositions.some((point, i) => i > 0 && point.length > 2);
+        if (plotPlayer.isPlaying()) {
+          toggleProgressIndicator(false); // this can go on for an hour, and the points can be seen to appear
+          return plotPlayer.addPoints(pointsPositions, pointsRawColors, pointsPitches, defaultAlphaValue, progress === 1);
+        }
+        document.getElementById('progress-indicator').textContent =
+          `Generating points... ${Math.round(progress * 100)}%`;
+        drawPoints3D(pointsPositions, pointsRawColors, pointsPitches, defaultAlphaValue);
       });
       updateViewForPlot(is3D);
 
-      if (document.getElementById('progress-indicator').textContent.includes('100%')) {
-        toggleProgressIndicator(false);
-      }
+      toggleProgressIndicator(false);
     } catch (error) {
+      if (error instanceof TextNotLoadedYet) {
+        document.getElementById('progress-indicator').textContent = `Loading ${error.url}...`;
+        await error.loading;
+        if (generationId === currentGenerationId) return generateAndDraw(clearPoints);
+        return;
+      }
       if (error.message !== 'Generation cancelled') {
         toggleProgressIndicator(false);
         if (isUserCodeError(error)) {
@@ -863,6 +982,8 @@ document.getElementById('resetSlidersBtn').addEventListener('click', function() 
 document.getElementById('stopBtn').addEventListener('click', function() {
   // Stop generation by incrementing the generation ID
   currentGenerationId++;
+  plotPlayer.reset();
+  if (plotPlayer.isPlaying()) soundControls.stop();
   // Hide the progress indicator
   toggleProgressIndicator(false);
   // Show generate buttons, hide stop button
@@ -910,6 +1031,28 @@ document.getElementById('scaffolding-toggle').addEventListener('change', (event)
 
 // Initialize everything
 initThreeJS();
+const soundControls = createSoundControls(document.getElementById('sound-controls'), name => currentRun?.scope[name]);
+polarPlayer = createPolarPlayer({
+  scene,
+  getCamera: () => camera,
+  canvas: renderer.domElement,
+  controls: soundControls,
+  getClouds: () => scene.children.filter(child => child instanceof THREE.Points).map(({ geometry, userData }) => ({
+    positions: geometry.getAttribute('position').array.subarray(0, geometry.drawRange.count * 3),
+    pitches: userData.pitches
+  })),
+  getTargets: () => math.matrix(targets).toArray().map(target => [0, 1, 2].map(k => target[k] ?? 0))  // targets can be 1D or 2D
+});
+plotPlayer = createPlotPlayer({
+  scene,
+  getCamera: () => camera,
+  controls: soundControls,
+  getCenter: polarPlayer.getCenter,
+  draw: ({ positions, colors, pitches, alpha }) => drawPoints3D(positions, colors, pitches, alpha, plottedMeshes),
+  startPlot: () => generateFromButton(true)
+});
+soundControls.players.sweep = polarPlayer;
+soundControls.players.plotted = plotPlayer;
 addTryItLinks();
 loadSharedCode();
 generateAndDraw();

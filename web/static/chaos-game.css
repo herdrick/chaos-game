@@ -309,3 +309,16 @@ label[for="initializationMathJSCode"] {
 .slider.slider-inline:last-of-type {
     margin-right: 0;
 }
+
+#sound-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1em;
+  max-width: 1000px;
+  padding: 5px;
+}
+
+#sound-controls button {
+  white-space: nowrap;
+}

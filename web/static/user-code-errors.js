@@ -4,6 +4,15 @@ import { ExplainedError, parseStatements, explainError } from './mathjs-errors.j
 // For a value that the user's code has set, but that the chaos game can't use
 export class WrongValueError extends Error {}
 
+// Thrown by fetchText() to stop the code until the text is there, see generateAndDraw(). This is not a mistake in the code.
+export class TextNotLoadedYet extends Error {
+  constructor(url, loading) {
+    super(`fetchText() is still loading ${url}`);
+    this.url = url;
+    this.loading = loading;
+  }
+}
+
 export function isUserCodeError(error) {
   return error instanceof ExplainedError || error instanceof WrongValueError;
 }
@@ -16,6 +25,7 @@ export function runUserCode(math, statements, scope, allStatements) {
     try {
       statement.compiled.evaluate(scope);
     } catch (error) {
+      if (error instanceof TextNotLoadedYet) throw error;
       const explained = explainError(math, error, statement, scope, { statements: allStatements, replacements: { write: () => '' } });
       explained.message = explainOwnVariables(error, explained, statement, scope, allStatements) ?? explained.message;
       throw explained;
@@ -36,7 +46,7 @@ function explainOwnVariables(error, explained, statement, scope, allStatements) 
   }
 
   const isAboutNoValue = error.data?.category === 'wrongType' && error.data.actual?.includes('undefined');
-  const clearedName = ['nextPoint', 'nextPointColor'].find(name =>
+  const clearedName = ['nextPoint', 'nextPointColor', 'nextPointPitch'].find(name =>
     name in scope && scope[name] === undefined && explained.node.filter(node => node.isSymbolNode && node.name === name).length > 0);
   if (isAboutNoValue && clearedName) {
     return `${clearedName} is cleared after each point. Use ${clearedName.replace('next', 'current')}.`;
