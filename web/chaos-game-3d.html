@@ -3,13 +3,16 @@
 <head>
   <meta charset="utf-8">
   <title>Play around with the 3D chaos game</title>
-  <link rel="stylesheet" href="static/chaos-game.css?v=fa04f49">
+  <link rel="stylesheet" href="static/chaos-game.css?v=57fe873">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@14.6.3/distribute/nouislider.min.css">
   <script src="https://cdn.jsdelivr.net/npm/nouislider@14.6.3/distribute/nouislider.min.js"></script>
 </head>
 <body>
 <div class="header-container">
-  <h1>Play around with the <a href="https://www.youtube.com/watch?v=kbKtFN71Lfs">Chaos</a> <a href="https://en.wikipedia.org/wiki/Chaos_game">game</a> in 3D!</h1>
+  <div id="title-container">
+    <h1>Play around with the <a href="https://www.youtube.com/watch?v=kbKtFN71Lfs">Chaos</a> <a href="https://en.wikipedia.org/wiki/Chaos_game">game</a> in 3D!</h1>
+    <div id="progress-indicator"></div>
+  </div>
   <div class="button-grid">
     <button id="generateBtn" aria-label="Generate new point cloud" title="Generate new point cloud">New point cloud</button>
     <button id="generateAddBtn" aria-label="Add more points to existing cloud" title="Add more points to existing cloud">Add points</button>
@@ -23,7 +26,6 @@
 
 <div id="sliders"></div>
 <div id="controls"></div>
-<div id="progress-indicator"></div>
 
   <div id="threejs-container">
     <div id="controls3d">
@@ -105,7 +107,7 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
       <strong>approximateEquidistantPointsOnSphere(count, dimensions)</strong>&nbsp;&nbsp;&nbsp;Returns a matrix of <code>count</code> points, one per row, spread as evenly as possible around a sphere of radius 1 (you'll probably want to scale that) centered on the origin. The spacing is exact for some counts, such as 4, 6, 8, and 12 in 3D, and approximate for most others. Example, for the initialization code: <code>targetPoints = approximateEquidistantPointsOnSphere(10, 3) * 500</code>.
     </li>
     <li>
-      <strong>nextPointColor</strong>&nbsp;&nbsp;&nbsp;If you set this variable to an RGB color, ex. <code>[255, 0, 0]</code>, the next point will be plotted in red. Example: <code>nextPointColor = [111, 200, 15]</code>. You can optionally add a fourth element, the opacity (aka alpha), a number between 0 and 1. Example: <code>nextPointColor = [111, 200, 15, 0.3]</code>. The default opacity is 1.0.
+      <strong>nextPointColor</strong>&nbsp;&nbsp;&nbsp;If you set this variable to an RGB color, ex. <code>[255, 0, 0]</code>, the next point will be plotted in red. Example: <code>nextPointColor = [111, 200, 15]</code>. You can optionally add a fourth element, the opacity (aka alpha), a number between 0 and 1. Example: <code>nextPointColor = [111, 200, 15, 0.3]</code>. The default opacity is 1.0. Any <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/color_value">CSS color</a> works too. Examples: <code>nextPointColor = "red"</code>, <code>nextPointColor = "#ff8800"</code>, <code>nextPointColor = "rgb(255 0 0 / 30%)"</code>.
     </li>
   </ul>
   <div class="advanced-examples">
@@ -190,7 +192,7 @@ nextPoint = currentPoint + scaledDelta
 <div id="errorMessage">
 </div>
 
-<script type="module" src="static/chaos-game-3d.js?v=387fd22"></script>
+<script type="module" src="static/chaos-game-3d.js?v=09f1fa9"></script>
 <div><small><a href="https://github.com/herdrick/chaos-game/">source</a>&nbsp;&nbsp;&nbsp;<a href="chaos-game.html">2D version</a></small></div>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ded2ae934bc48fcb280531fe7b8e22f"}'></script>
 </body>
