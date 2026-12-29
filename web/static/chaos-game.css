@@ -62,6 +62,22 @@ a:hover {
   z-index: 1000;
 }
 
+/* On the 3D page the progress indicator covers the title, so it's never in the way of a slider */
+#title-container {
+  position: relative;
+}
+
+#title-container #progress-indicator {
+  position: absolute;
+  inset: 0;
+  align-content: center;
+  transform: none;
+  font-size: 1em;
+  background: white;
+  padding: 0;
+  border-radius: 0;
+}
+
 .codeBlock {
   margin: 0.5em 0; /* tight vertical spacing between blocks */
   line-height: 1.2;
