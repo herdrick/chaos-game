@@ -14,7 +14,16 @@ let perspectiveCamera, orthographicCamera;
 let pointsGeometry, pointsMaterial, pointsMesh;
 let targetMeshes = [];
 let targets = [];
-let initialCameraPosition, initialCameraTarget;
+
+// The page starts with a flat view: from straight above, by the orthographic camera. If the first plot has 3D points, the view turns to show that.
+// After that, only the user moves or switches the camera.
+const FLAT_CAMERA_POSITION = getTurnedCameraPosition(0);
+const CAMERA_POSITION_3D = getTurnedCameraPosition(1);
+const CAMERA_TARGET = new THREE.Vector3(0, 0, 0);
+const CAMERA_TURN_MS = 2000;
+let plotIs3D = false;
+let cameraIsUsers = false; // true once the first plot is done, a share link set the camera, or the user moved it
+let cameraTurnStart = null; // the time when the turn started, or null if the camera isn't turning
 let axesHelper = null;
 
 // MathJS system variables (from 2D version)
@@ -37,6 +46,14 @@ function getRandomVisiblePoint() {
     return math.matrix([x, y, z]);
 }
 
+// Where the camera is when it has made this fraction of the turn from the flat view (0) to the 3D view (1)
+function getTurnedCameraPosition(fraction) {
+  const distance = 860;
+  const tilt = Math.max(0.7 * fraction, 0.00001); // away from the z axis. Never exactly 0, so that x points right and y points up in the flat view.
+  const spin = 0.4 * fraction; // around the z axis
+  return new THREE.Vector3(Math.sin(tilt) * Math.sin(spin), -Math.sin(tilt) * Math.cos(spin), Math.cos(tilt)).multiplyScalar(distance);
+}
+
 // Initialize Three.js scene
 function initThreeJS() {
   const container = document.getElementById('threejs-container');
@@ -51,8 +68,8 @@ function initThreeJS() {
   // Set Z as the up direction for mathematical-style visualization
   perspectiveCamera.up.set(0, 0, 1);
   orthographicCamera.up.set(0, 0, 1);
-  camera = perspectiveCamera;
-  camera.position.set(100, 300, 800);
+  camera = orthographicCamera;
+  camera.position.copy(FLAT_CAMERA_POSITION);
 
   // Renderer setup
   renderer = new THREE.WebGLRenderer({
@@ -71,11 +88,13 @@ function initThreeJS() {
   controls.minDistance = 5;
   controls.maxDistance = 4000;
 
-  controls.target.set(0, 0, 0);
+  controls.target.copy(CAMERA_TARGET);
+  controls.addEventListener('start', () => { // the user took over
+    cameraTurnStart = null;
+    cameraIsUsers = true;
+  });
 
-  // Store initial camera position and target for reset functionality
-  initialCameraPosition = camera.position.clone();
-  initialCameraTarget = controls.target.clone();
+  updateProjection();
 
   // Add coordinate axes helper
   axesHelper = new THREE.AxesHelper(SPHERE_RADIUS + 50);
@@ -132,6 +151,23 @@ function setCameraMode(mode) {
   document.getElementById('orthographicCameraBtn').classList.toggle('active', camera === orthographicCamera);
 }
 
+// Call this when a plot is done
+function updateViewForPlot(is3D) {
+  plotIs3D = is3D;
+  if (is3D && !cameraIsUsers) {
+    setCameraMode('perspective');
+    cameraTurnStart = performance.now();
+  }
+  cameraIsUsers = true;
+}
+
+function turnCamera() {
+  const progress = Math.min((performance.now() - cameraTurnStart) / CAMERA_TURN_MS, 1);
+  const angle = THREE.MathUtils.smoothstep(progress, 0, 1);
+  camera.position.copy(getTurnedCameraPosition(angle));
+  if (progress === 1) cameraTurnStart = null;
+}
+
 function toggleScaffolding(visible) {
   axesHelper.visible = visible;
   document.getElementById('mouse-help').hidden = !visible;
@@ -142,6 +178,7 @@ function toggleScaffolding(visible) {
 
 function animate() {
   requestAnimationFrame(animate);
+  if (cameraTurnStart !== null) turnCamera();
   controls.update();
   renderer.render(scene, camera);
 }
@@ -300,11 +337,11 @@ function createTargetMeshes() {
   });
   targetMeshes = [];
   const showScaffolding = document.getElementById('scaffolding-toggle').checked;
-  for (let i = 0; i < targets.size()[0]; i++) {
+  for (const [x = 0, y = 0, z = 0] of targets.toArray()) { // targets can be 1D or 2D, like the points in drawPoints3D()
     const geometry = new THREE.SphereGeometry(4);
     const material = new THREE.MeshPhongMaterial({ color: 0x4285F4 });
     const vertexMesh = new THREE.Mesh(geometry, material);
-    vertexMesh.position.set(targets.get([i, 0]), targets.get([i, 1]), targets.get([i, 2]));
+    vertexMesh.position.set(x, y, z);
     vertexMesh.visible = showScaffolding;
     scene.add(vertexMesh);
     targetMeshes.push(vertexMesh);
@@ -696,13 +733,17 @@ async function generateAndDraw(clearPoints = true) {
 
     toggleProgressIndicator(true);
 
+    let is3D = !clearPoints && plotIs3D; // when adding points, the old ones still count
     try {
       // TODO: consider putting the progress indicator thing in drawPoints3D() to simplify this call to generatePoints()
       await generatePoints(debugMode, (progress, pointsPositions, pointsRawColors, defaultAlphaValue) => {
         document.getElementById('progress-indicator').textContent =
           `Generating points... ${Math.round(progress * 100)}%`;
         drawPoints3D(pointsPositions, pointsRawColors, defaultAlphaValue);
+        // Skip the first point: it's the arbitrary starting point, which can be 3D even if the code then makes only 2D points
+        is3D ||= pointsPositions.some((point, i) => i > 0 && point.length > 2);
       });
+      updateViewForPlot(is3D);
 
       if (document.getElementById('progress-indicator').textContent.includes('100%')) {
         toggleProgressIndicator(false);
@@ -837,9 +878,8 @@ function loadSharedCode() {
           );
         }
         controls.update();
-        if (shareData.camera.mode) { // older links don't have it
-          setCameraMode(shareData.camera.mode);
-        }
+        setCameraMode(shareData.camera.mode ?? 'perspective'); // older links don't have it
+        cameraIsUsers = true;
       }
 
     } catch (error) {
@@ -906,7 +946,8 @@ document.getElementById('shareBtn').addEventListener('click', async () => {
 });
 
 document.getElementById('resetCameraBtn').addEventListener('click', () => {
-  moveCamera(initialCameraPosition, initialCameraTarget);
+  cameraTurnStart = null;
+  moveCamera(plotIs3D ? CAMERA_POSITION_3D : FLAT_CAMERA_POSITION, CAMERA_TARGET);
 });
 
 document.getElementById('perspectiveCameraBtn').addEventListener('click', () => setCameraMode('perspective'));
