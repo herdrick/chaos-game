@@ -3,13 +3,16 @@
 <head>
   <meta charset="utf-8">
   <title>Play around with the 3D chaos game</title>
-  <link rel="stylesheet" href="static/chaos-game.css?v=fa04f49">
+  <link rel="stylesheet" href="static/chaos-game.css?v=57fe873">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@14.6.3/distribute/nouislider.min.css">
   <script src="https://cdn.jsdelivr.net/npm/nouislider@14.6.3/distribute/nouislider.min.js"></script>
 </head>
 <body>
 <div class="header-container">
-  <h1>Play around with the <a href="https://www.youtube.com/watch?v=kbKtFN71Lfs">Chaos</a> <a href="https://en.wikipedia.org/wiki/Chaos_game">game</a> in 3D!</h1>
+  <div id="title-container">
+    <h1>Play around with the <a href="https://www.youtube.com/watch?v=kbKtFN71Lfs">Chaos</a> <a href="https://en.wikipedia.org/wiki/Chaos_game">game</a> in 3D!</h1>
+    <div id="progress-indicator"></div>
+  </div>
   <div class="button-grid">
     <button id="generateBtn" aria-label="Generate new point cloud" title="Generate new point cloud">New point cloud</button>
     <button id="generateAddBtn" aria-label="Add more points to existing cloud" title="Add more points to existing cloud">Add points</button>
@@ -23,7 +26,6 @@
 
 <div id="sliders"></div>
 <div id="controls"></div>
-<div id="progress-indicator"></div>
 
   <div id="threejs-container">
     <div id="controls3d">
