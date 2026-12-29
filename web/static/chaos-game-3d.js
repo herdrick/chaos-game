@@ -15,13 +15,14 @@ let pointsGeometry, pointsMaterial, pointsMesh;
 let targetMeshes = [];
 let targets = [];
 
-// Every plot starts flat: seen from straight above, by the orthographic camera. If it turns out to have 3D points, the view turns to show that.
+// The page starts with a flat view: from straight above, by the orthographic camera. If the first plot has 3D points, the view turns to show that.
+// After that, only the user moves or switches the camera.
 const FLAT_CAMERA_POSITION = getTurnedCameraPosition(0);
 const CAMERA_POSITION_3D = getTurnedCameraPosition(1);
 const CAMERA_TARGET = new THREE.Vector3(0, 0, 0);
 const CAMERA_TURN_MS = 2000;
 let plotIs3D = false;
-let keepCamera = false; // true when a share link set the camera, until the first plot is done
+let cameraIsUsers = false; // true once the first plot is done, a share link set the camera, or the user moved it
 let cameraTurnStart = null; // the time when the turn started, or null if the camera isn't turning
 let axesHelper = null;
 
@@ -88,7 +89,10 @@ function initThreeJS() {
   controls.maxDistance = 4000;
 
   controls.target.copy(CAMERA_TARGET);
-  controls.addEventListener('start', () => { cameraTurnStart = null; }); // the user took over
+  controls.addEventListener('start', () => { // the user took over
+    cameraTurnStart = null;
+    cameraIsUsers = true;
+  });
 
   updateProjection();
 
@@ -147,15 +151,14 @@ function setCameraMode(mode) {
   document.getElementById('orthographicCameraBtn').classList.toggle('active', camera === orthographicCamera);
 }
 
-// Call this when a plot is done. Moves the camera only if the plot changed between flat and 3D.
+// Call this when a plot is done
 function updateViewForPlot(is3D) {
-  if (is3D !== plotIs3D && !keepCamera) {
-    setCameraMode(is3D ? 'perspective' : 'orthographic');
-    moveCamera(FLAT_CAMERA_POSITION, CAMERA_TARGET);
-    cameraTurnStart = is3D ? performance.now() : null;
-  }
   plotIs3D = is3D;
-  keepCamera = false;
+  if (is3D && !cameraIsUsers) {
+    setCameraMode('perspective');
+    cameraTurnStart = performance.now();
+  }
+  cameraIsUsers = true;
 }
 
 function turnCamera() {
@@ -876,7 +879,7 @@ function loadSharedCode() {
         }
         controls.update();
         setCameraMode(shareData.camera.mode ?? 'perspective'); // older links don't have it
-        keepCamera = true;
+        cameraIsUsers = true;
       }
 
     } catch (error) {
