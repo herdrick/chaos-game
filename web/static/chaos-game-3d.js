@@ -3,7 +3,7 @@ import { create, all } from 'https://cdn.jsdelivr.net/npm/mathjs@15/+esm';
 import * as THREE from '../lib/three/0.172.0/three.module.js';
 import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitControls.js';
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
-import { UserCodeError, compileUserCode, runUserCode, describeValue, showUserCodeError } from './user-code-errors.js?v=31173de';
+import { UserCodeError, compileUserCode, runUserCode, describeValue, showUserCodeError } from './user-code-errors.js?v=98589de';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);
@@ -396,7 +396,7 @@ function generatePoints(consumePoints) {
 
   const initializationStatements = compileUserCode(math, initializationMathJSCodeString, 'Initialization code');
   const nextPointStatements = compileUserCode(math, nextVertexAndPointMathJSCodeString, 'Code to calculate the next point');
-  const errorContext = { allStatements: [...initializationStatements, ...nextPointStatements], startingPoint: undefined };
+  const allStatements = [...initializationStatements, ...nextPointStatements];
 
   let currentStep = 0;
 
@@ -437,8 +437,7 @@ function generatePoints(consumePoints) {
   let firstTime = true;
 
   // Execute initialization code once per generation
-  runUserCode(math, initializationStatements, scope, errorContext);
-  errorContext.startingPoint = scope.currentPoint;
+  runUserCode(math, initializationStatements, scope, allStatements);
 
   // Fallback defaults for user-settable values
   const DEFAULT_TARGETS_COUNT = 4;
@@ -508,7 +507,7 @@ function generatePoints(consumePoints) {
         pointsRawColors.push(rawColor);
 
 
-        runUserCode(math, nextPointStatements, scope, errorContext);
+        runUserCode(math, nextPointStatements, scope, allStatements);
 
         // Update currentPoint from nextPoint for next iteration
         if (scope.nextPoint !== undefined) {
