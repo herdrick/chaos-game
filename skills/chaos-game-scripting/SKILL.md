@@ -1,10 +1,10 @@
 ---
-name: chaos-game-mathjs
-description: Writes and fixes MathJS code for the Interactive Chaos Game web page (chaos-game-3d.html), which plots fractals and attractors point by point in 2D or 3D. Use when someone wants a fractal, attractor, chaos game rule, slider or point coloring for that page, shares one of its links (chaos-game-3d.html?code=...), or pastes an error from it. The language section also applies to other MathJS expression code.
+name: chaos-game-scripting
+description: Writes and fixes scripts for the Interactive Chaos Game web page (chaos-game-3d.html), which plots fractals and attractors point by point in 2D or 3D. Use when someone wants a fractal, attractor, chaos game rule, slider or point coloring for that page, shares one of its links (chaos-game-3d.html?code=...), or pastes an error from it. Use it together with the mathjs skill, which covers the language the scripts are written in.
 license: Apache-2.0
 ---
 
-# MathJS for the Interactive Chaos Game
+# Scripting the Interactive Chaos Game
 
 The page: https://herdrick.github.io/chaos-game/chaos-game-3d.html
 
@@ -13,7 +13,9 @@ The user's code goes in two boxes, under 'Customize the "next point" code':
 1. **Initialization code** runs once, before the first point. It runs again from scratch whenever a slider moves.
 2. **Code to calculate the next point** runs once for every point, often 100,000 times. It reads `currentPoint` and sets `nextPoint`.
 
-The code is MathJS expression syntax. **It is not JavaScript**, and most mistakes come from writing JavaScript.
+The code is MathJS expression syntax, version 15. **It is not JavaScript.** Read the `mathjs` skill before writing any: it's in `../mathjs/SKILL.md`, or at https://raw.githubusercontent.com/herdrick/chaos-game/main/skills/mathjs/SKILL.md
+
+This skill covers only what the page adds to MathJS.
 
 ## What to give the user
 
@@ -49,65 +51,12 @@ You use these in the next point code:
 - The view shows about -600 to 600 on each axis, centered on `[0, 0, 0]`, on a dark background. Scale and center the result to fill roughly -500 to 500.
 - For a 2D plot, use 2 coordinates everywhere: in `currentPoint`, `targetPoints` and `nextPoint`. The page then shows it flat. With more than 3 coordinates, only the first 3 are plotted.
 
-Functions:
+Functions that the page adds:
 
 - `createSlider(label, min, max, start, {step: 0.01, display: "inline"})` returns the slider's number. Use it in the initialization code. The last argument is optional, and the step is 0.01 without it. Every slider needs its own label. Set `step: 1` for whole numbers.
 - `approximateEquidistantPointsOnSphere(count, dimensions)` returns `count` points spread around a sphere of radius 1, one per row. Multiply it to scale it. In 2 dimensions it gives a regular polygon. In 3, the counts 4, 6, 8, 12 and 20 give the regular solids.
+- `math` is the MathJS library itself. The page's own examples call functions through it, like `math.randomInt()`, but in new code leave out `math.`: some functions count from 0 with it.
 - `write("label:", value)` prints text on the page, for debugging. Take it out when you are done, since it runs for every point.
-
-## The MathJS language
-
-This section is about MathJS itself, version 15.
-
-### Not like JavaScript
-
-| Don't write | Write |
-| - | - |
-| `const x = 1`, `let x = 1` | `x = 1` |
-| `// comment` | `# comment` |
-| `x += 1`, `x++` | `x = x + 1` |
-| `a && b`, `a \|\| b`, `!a` | `a and b`, `a or b`, `not a` |
-| `if (a) x = 1; else x = 2` | `x = a ? 1 : 2` |
-| `(x) => x * 2`, `function f(x) {...}` | `f(x) = x * 2` |
-| `for`, `while` | `map`, `sum`, ranges like `1:10`, or a function that calls itself |
-| `v[0]` | `v[1]` |
-| `m[i]`, `m[i][j]` for a matrix | `m[i, :]`, `m[i, j]` |
-| `v.length` | `size(v)[1]` or `count(v)` |
-| `Math.sin(x)`, `Math.PI` | `sin(x)`, `pi` |
-| `s == "a"` for text | `compareText(s, "a") == 0`, or use numbers instead of text |
-
-- There are no `if` statements, loops or `{ }` blocks. A function is a single expression: it can't contain several statements or local variables. Split it into several functions, or do the steps at the top level.
-- One statement per line, or separate them with `;`. A line can continue inside `( )` or `[ ]`, or after an operator. It can't continue by starting the next line with an operator: that starts a new statement.
-- A condition over several lines needs `?` and `:` at the ends of the lines, not at the starts.
-
-### Lists and matrices
-
-- Indexes start at 1. `v[end]` is the last element. Ranges include both ends: `1:3` is `[1, 2, 3]`.
-- `m[2, :]` is row 2 as a plain list. `m[:, 1]` is column 1.
-- `+` and `-` work on whole lists, and with a number: `[1, 2] + 1` is `[2, 3]`. The lists must have the same length.
-- `*` between two lists is the dot product, which gives a single number. For element by element, use `.*`, `./` and `.^`.
-- A number times a list, and a list divided by a number, work as expected.
-- `matrix * vector` and `vector * matrix` are matrix products. For the usual rotation matrices write `matrix * vector`.
-- `sin`, `cos`, `exp`, `sqrt` and such don't take lists. Use `map(v, sin)`. `abs`, `floor` and `round` do take lists.
-- `concat([1, 2], [3])` joins lists. `matrixFromRows([1, 2], [3, 4])` makes a matrix. To add a row, use `concat(m, [[5, 6]], 1)`.
-- `f(x) = x^2`, then `m = matrixFromColumns(1:5, map(1:5, f))` makes a matrix with one row for each number.
-- `map` with a function that returns a list gives a list of lists, **not a matrix**, although it prints like one. Get a row with `m[2]`, not `m[2, :]`. It can't be used as `targetPoints`.
-- Filter with a condition: `v[v > 2]`. The index of the smallest element is `(1:count(v))[v == min(v)][1]`.
-- `b = a` doesn't copy a list: changing `b[1]` also changes `a`. Use `b = clone(a)`.
-
-### Useful functions
-
-- Random: `random()`, `random(min, max)`, `randomInt(min, max)` where **`max` is not included**, `pickRandom(list)`, and `pickRandom(list, weights)` for unequal chances. `pickRandom` on a matrix picks a single number, so pick a row like this: `m[randomInt(1, size(m)[1] + 1), :]`.
-- Geometry: `norm(v)`, `distance(a, b)`, `dot(a, b)`, `cross(a, b)`, `rotate(v, angle)` for 2D, `rotate(v, angle, axis)` for 3D, `rotationMatrix(angle, axis)`. Angles are in radians.
-- `mod(a, b)`, or `a % b`, is never negative when `b` is positive.
-
-### Traps
-
-- **Functions exist both as `range` and as `math.range`, and some behave differently.** The ones with `math.` follow JavaScript: `math.range(1, 5)` leaves out the 5, and `math.map`, `math.concat`, `math.mean` and others count from 0. The page's own examples use `math.`, but in new code leave it out.
-- `matrixFromFunction` passes indexes that count from 0, unlike everything else without `math.`.
-- `sqrt`, `log` and powers of negative numbers give complex numbers, which can't be plotted. Use `abs()`, or `cbrt(x)` for cube roots.
-- `x (2)` calls `x` as a function, so write `x * 2`. `[1 -2]` is `[-1]`, so always use commas.
-- `i` and `e` are the imaginary unit and Euler's number until you assign to them.
 
 ## Speed
 
@@ -214,7 +163,7 @@ To read the code in a link that a user gives you, decode the `code` parameter th
 
 ## Fixing errors
 
-The page shows the box and the line of the error, that line, a message, and the values of the variables in it. Ask the user to paste all of that. If you have a shell, you can check syntax and values first with `npm install mathjs@15` and `math.evaluate(code, scope)`, where the scope has to supply the page's own variables and functions from the tables above.
+The page shows the box and the line of the error, that line, a message, and the values of the variables in it. Ask the user to paste all of that. To check code outside the page, as the `mathjs` skill describes, the scope has to supply the page's variables and functions listed above.
 
 If nothing or almost nothing appears without an error, the usual causes are:
 
