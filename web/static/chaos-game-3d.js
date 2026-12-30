@@ -358,6 +358,11 @@ function checkNesting(value, depth, name, expected) {
   }
 }
 
+// A complex number is the 2D point [re, im]. Anything else is returned as it is.
+function readPoint(point) {
+  return math.isComplex(point) ? math.matrix([point.re, point.im]) : point;
+}
+
 const cssColors = new Map(); // the ones that were used so far, because reading a color takes much longer than looking it up here
 const cssColorCanvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 
@@ -525,8 +530,9 @@ function generatePoints(consumePoints) {
           console.log("i:", i);
           console.log("currentPoint:", scope.currentPoint);
         }
-        checkNesting(scope.currentPoint, 1, i === 0 ? 'currentPoint' : 'nextPoint', 'a list of coordinates, like [100, 200, 300]');
-        currentPointArray = scope.currentPoint.toArray();
+        const point = readPoint(scope.currentPoint); // scope.currentPoint stays complex, so that the user's code can calculate with it
+        checkNesting(point, 1, i === 0 ? 'currentPoint' : 'nextPoint', 'a list of coordinates, like [100, 200, 300], or a complex number');
+        currentPointArray = point.toArray();
         const rawColor = readColor(scope.nextPointColor !== undefined ? scope.nextPointColor : scope.currentPointColor); // point color remains set across iterations by default
         checkNesting(rawColor, 1, 'nextPointColor', 'a list of 3 or 4 numbers, like [255, 0, 0], or a CSS color, like "red"');
         pointsPositions.push(currentPointArray);

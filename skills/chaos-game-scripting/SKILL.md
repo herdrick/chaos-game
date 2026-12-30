@@ -41,7 +41,7 @@ You use these in the next point code:
 | Name | Meaning |
 | - | - |
 | `currentPoint` | The latest point. Read it. |
-| `nextPoint` | Set it to a list of numbers, like `[100, 200, 300]`. It becomes `currentPoint`. |
+| `nextPoint` | Set it to a list of numbers, like `[100, 200, 300]`, or to a complex number, which is plotted as the 2D point `[re, im]`. It becomes `currentPoint`. To calculate with `currentPoint` as a complex number, also start it as one in the initialization code. |
 | `targetPoints`, `targetPointsLength` | The targets, and how many there are. They have no value yet in the initialization code, unless you set `targetPoints` there yourself. |
 | `nextPointColor` | Optional. `[red, green, blue]` from 0 to 255, or `[red, green, blue, opacity]` with opacity from 0 to 1. Or any CSS color as text, like `"red"`, `"#ff8800"` or `"rgb(255 0 0 / 30%)"`. It stays in effect until you set another. Default: white. |
 

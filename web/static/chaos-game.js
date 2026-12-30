@@ -416,10 +416,6 @@ function generatePoints(debugMode, consumePoints) {
     return [complex.re, complex.im];
   }
 
-  function isMathJSComplexNumber(o) {
-      return o && typeof o === 'object' && o.re !== undefined && o.im !== undefined
-  }
-
   // Update scope with current target points before initialization
   const regularArrays = targets.map(target => [target.x, target.y]);
   scope['targetPoints'] = math.matrix(regularArrays);
@@ -476,7 +472,7 @@ function generatePoints(debugMode, consumePoints) {
             console.log("i:", i)
             console.log("currentPoint:", scope.currentPoint);
         }
-        const currentPointArray = scope.currentPoint.toArray();
+        const currentPointArray = math.isComplex(scope.currentPoint) ? complexToPoint(scope.currentPoint) : scope.currentPoint.toArray();
         const rawColor = scope.nextPointColor !== undefined ? scope.nextPointColor : scope.currentPointColor;  // Determine the color to use: nextPointColor if set, otherwise currentPointColor
         const pointColor = convertToColorString(rawColor);
         points.push({ x: currentPointArray[0], y: currentPointArray[1], color: pointColor });
