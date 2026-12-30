@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Play around with the 3D chaos game</title>
-  <link rel="stylesheet" href="static/chaos-game.css?v=a17e8ac">
+  <link rel="stylesheet" href="static/chaos-game.css?v=0bf6d63">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@14.6.3/distribute/nouislider.min.css">
   <script src="https://cdn.jsdelivr.net/npm/nouislider@14.6.3/distribute/nouislider.min.js"></script>
 </head>
@@ -196,9 +196,10 @@ nextPoint = currentPoint + math.dotMultiply(displacementToTarget, displacementFa
 </details>
 <br/>
 <div id="llm-buttons">
-  <button id="askClaudeBtn" title="Let Claude change the code and the sliders for you">Ask Claude</button>
-  <button id="askChatGPTBtn" title="Let ChatGPT change the code and the sliders for you">Ask ChatGPT</button>
-  <button id="askLocalModelBtn" title="Let a model on your own computer change the code and the sliders for you, with LM Studio or Ollama">Ask local model</button>
+  Let AI write the code:
+  <button id="askClaudeBtn" title="Let Claude change the code and the sliders for you">Claude</button>
+  <button id="askChatGPTBtn" title="Let ChatGPT change the code and the sliders for you">ChatGPT</button>
+  <button id="askLocalModelBtn" title="Let a model on your own computer change the code and the sliders for you, with LM Studio or Ollama">Local model</button>
 </div>
 <label for="initializationMathJSCode">Initialization code (runs once before first iteration):</label>
 <textarea class="mathJSCode" id="initializationMathJSCode" rows="4">
@@ -231,7 +232,7 @@ nextPoint = currentPoint + scaledDelta
 <div id="errorMessage">
 </div>
 
-<script type="module" src="static/chaos-game-3d.js?v=7a55b26"></script>
+<script type="module" src="static/chaos-game-3d.js?v=5760b6f"></script>
 <div><small><a href="https://github.com/herdrick/chaos-game/">source</a>&nbsp;&nbsp;&nbsp;<a href="chaos-game.html">2D version</a></small></div>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ded2ae934bc48fcb280531fe7b8e22f"}'></script>
 </body>

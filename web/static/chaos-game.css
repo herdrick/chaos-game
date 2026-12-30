@@ -391,6 +391,10 @@ label[for="initializationMathJSCode"] {
   font-size: 12px;
 }
 
+.llm-working {
+  overflow-wrap: anywhere;
+}
+
 .llm-error {
   color: red;
 }

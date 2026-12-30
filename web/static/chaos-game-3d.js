@@ -5,8 +5,8 @@ import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitC
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
 import { formatValue } from './mathjs-errors.js?v=e992cd6';
 import { WrongValueError, isUserCodeError, parseStatements, runUserCode, showUserCodeError } from './user-code-errors.js?v=527221d';
-import { createPageTools, offerToolsToBrowser } from './page-tools.js?v=b6a100b';
-import { initLLMChat } from './llm-chat.js?v=b2c9649';
+import { createPageTools, offerToolsToBrowser } from './page-tools.js?v=0137ed0';
+import { initLLMChat } from './llm-chat.js?v=c8ba27e';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);

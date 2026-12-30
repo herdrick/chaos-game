@@ -1,7 +1,7 @@
-// The "Ask Claude", "Ask ChatGPT" and "Ask local model" buttons, and the chat panel that they open. The LLM works the page through the tools in page-tools.js.
-import { getGuide } from './page-tools.js?v=b6a100b';
-import * as openRouter from './openrouter.js?v=d87446d';
-import * as localModel from './local-model.js?v=62272fd';
+// The Claude, ChatGPT and local model buttons, and the chat panel that they open. The LLM works the page through the tools in page-tools.js.
+import { getGuide } from './page-tools.js?v=0137ed0';
+import * as openRouter from './openrouter.js?v=bba6f69';
+import * as localModel from './local-model.js?v=124b175';
 
 const ASSISTANTS = {
   claude: {
@@ -22,6 +22,7 @@ const isReady = id => isLocal(id) ? localModel.isConnected() : openRouter.isSign
 const INSTRUCTIONS = `You are in a chat panel on the Interactive Chaos Game page, and your tools work that page. Do what the user asks by using the tools, rather than by telling them what to do.
 
 - Change the code with change_code. Don't paste code into the chat, and don't make links: where the guide below tells you to give the user code or a link, use the tools instead.
+- If you aren't sure how something in MathJS behaves, try it with change_code and read the result, rather than thinking about it for long.
 - If there is an error, fix it and try again. After a change to the code, use look_at_plot to check that the plot is what the user wanted.
 - Each message from the user comes with the state of the page at that moment. The user may have changed it since your last message.
 - Use only ASCII characters in the code, because the page's Share button needs that.
@@ -31,6 +32,8 @@ const INSTRUCTIONS = `You are in a chat panel on the Interactive Chaos Game page
 Here is the guide to writing code for the page.
 
 `;
+
+const PROGRESS_LENGTH = 300;
 
 const DONE_TEXTS = {
   read_page: () => 'Read the page',
@@ -42,6 +45,11 @@ const DONE_TEXTS = {
   look_at_plot: () => 'Looked at the plot'
 };
 
+function getCutOffText(id, tokens) {
+  const start = `It ran out of room before it finished${tokens ? `, at ${tokens} tokens` : ''}.`;
+  return isLocal(id) ? `${start} Give the model a longer context, or use one that thinks less.` : `${start} Try asking for less at once.`;
+}
+
 const hasPicture = ({ content }) => Array.isArray(content) && content.some(({ type }) => type === 'image_url');
 const removePictures = message => hasPicture(message) ? { ...message, content: "You can't see pictures, so work without look_at_plot." } : message;
 
@@ -51,6 +59,7 @@ export function initLLMChat(tools, getPageUrl) {
   const find = selector => panel.querySelector(selector);
   const log = find('.llm-log');
   const input = find('textarea');
+  const workingText = find('.llm-working');
   const addressInput = find('.llm-address');
   const chats = Object.fromEntries(Object.keys(ASSISTANTS).map(id => [id, { messages: [], entries: [] }]));
   let current = null; // a key of ASSISTANTS
@@ -136,17 +145,22 @@ export function initLLMChat(tools, getPageUrl) {
     return { picture, message: { role: 'tool', tool_call_id: call.id, content: JSON.stringify(picture ? { picture: 'in the next message' } : rest) } };
   }
 
-  // Returns { model, message }
+  // Shows the end of what the local model is writing, because it can take minutes
+  function onProgress(text) {
+    workingText.textContent = `Working... ${text.slice(-PROGRESS_LENGTH)}`;
+  }
+
+  // Returns what requestCompletion() returns
   async function complete(id, signal) {
     const { messages } = chats[id];
     if (!isLocal(id)) return openRouter.complete({ model: ASSISTANTS[id].model, messages, tools, signal });
 
     // Not every local model can see pictures, and we don't always know that before trying
     const model = localModel.getSelectedModel();
-    const completeBlind = () => localModel.complete({ messages: messages.map(removePictures), tools: tools.filter(tool => tool.name !== 'look_at_plot'), signal });
+    const completeBlind = () => localModel.complete({ messages: messages.map(removePictures), tools: tools.filter(tool => tool.name !== 'look_at_plot'), signal, onProgress });
     if (model.canSee === false) return completeBlind();
     try {
-      return await localModel.complete({ messages, tools, signal });
+      return await localModel.complete({ messages, tools, signal, onProgress });
     } catch (error) {
       if (!error.status || !messages.some(hasPicture)) throw error;
       const answer = await completeBlind();
@@ -163,9 +177,11 @@ export function initLLMChat(tools, getPageUrl) {
     messages.push({ role: 'user', content: `${text}\n\n<page>${JSON.stringify(readPage())}</page>` });
 
     while (true) {
-      const { model, message } = await complete(id, signal);
+      workingText.textContent = 'Working...';
+      const { model, message, isCutOff, tokens } = await complete(id, signal);
       chats[id].model = model;
       if (id === current) show();
+      if (isCutOff) throw new Error(getCutOffText(id, tokens)); // the answer isn't complete, so it can't be used
       const calls = message.tool_calls ?? [];
       // The messages have to stay complete: every tool call needs its answer, also when the user has clicked Stop
       const results = [];
@@ -185,7 +201,10 @@ export function initLLMChat(tools, getPageUrl) {
         ] });
       }
       signal.throwIfAborted();
-      if (calls.length === 0) return;
+      if (calls.length === 0) {
+        if (!message.content) throw new Error('It stopped without an answer.');
+        return;
+      }
     }
   }
 
@@ -197,14 +216,15 @@ export function initLLMChat(tools, getPageUrl) {
     working = new AbortController();
     const { signal } = working;
     addEntry(id, 'llm-question', text);
-    find('.llm-working').hidden = false;
+    workingText.textContent = 'Working...';
+    workingText.hidden = false;
     try {
       await answer(id, text);
     } catch (error) {
       addEntry(id, 'llm-error', signal.aborted ? 'Stopped.' : error.message);
     } finally {
       working = null;
-      find('.llm-working').hidden = true;
+      workingText.hidden = true;
       show();
     }
   }

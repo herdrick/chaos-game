@@ -1,5 +1,5 @@
 // Uses a model that runs on the visitor's own computer, in LM Studio, Ollama or anything else with the same API
-import { requestCompletion } from './chat-completions.js?v=47a45e5';
+import { requestCompletion } from './chat-completions.js?v=d9355fd';
 
 const SETTINGS = 'localModel'; // in localStorage: { address, model }
 export const DEFAULT_ADDRESS = 'http://localhost:1234'; // LM Studio's. Ollama's is http://localhost:11434

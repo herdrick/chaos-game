@@ -1,6 +1,6 @@
 // Signing in to OpenRouter, and calling LLMs through it. The visitor pays, from their own OpenRouter credit, so there is no backend and no key of ours.
 // https://openrouter.ai/docs/guides/overview/auth/oauth
-import { requestCompletion } from './chat-completions.js?v=47a45e5';
+import { requestCompletion } from './chat-completions.js?v=d9355fd';
 
 const KEY = 'openRouterKey';
 const SIGN_IN = 'openRouterSignIn';

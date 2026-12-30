@@ -29,6 +29,7 @@ An app that takes MathJS code usually adds its own variables and functions. Find
 
 - There are no `if` statements, loops or `{ }` blocks. A function is a single expression: it can't contain several statements or local variables. Split it into several functions, or do the steps at the top level.
 - One statement per line, or separate them with `;`. A line can continue inside `( )` or `[ ]`, or after an operator. It can't continue by starting the next line with an operator: that starts a new statement.
+- To change a variable only sometimes, give it its own value otherwise: `x = a ? x + 1 : x`.
 - A condition over several lines needs `?` and `:` at the ends of the lines, not at the starts.
 
 ## Lists and matrices
@@ -36,12 +37,14 @@ An app that takes MathJS code usually adds its own variables and functions. Find
 - Indexes start at 1. `v[end]` is the last element. Ranges include both ends: `1:3` is `[1, 2, 3]`.
 - `m[2, :]` is row 2 as a plain list. `m[:, 1]` is column 1.
 - `+` and `-` work on whole lists, and with a number: `[1, 2] + 1` is `[2, 3]`. The lists must have the same length.
+- A matrix plus a list adds the list to every row: `[[1, 2], [3, 4]] + [0, 10]` is `[[1, 12], [3, 14]]`. `-`, `.*` and `./` work the same way.
 - `*` between two lists is the dot product, which gives a single number. For element by element, use `.*`, `./` and `.^`.
 - A number times a list, and a list divided by a number, work as expected.
 - `matrix * vector` and `vector * matrix` are matrix products. For the usual rotation matrices write `matrix * vector`.
 - `sin`, `cos`, `exp`, `sqrt` and such don't take lists. Use `map(v, sin)`. `abs`, `floor` and `round` do take lists.
 - `concat([1, 2], [3])` joins lists. `matrixFromRows([1, 2], [3, 4])` makes a matrix. To add a row, use `concat(m, [[5, 6]], 1)`.
 - `f(x) = x^2`, then `m = matrixFromColumns(1:5, map(1:5, f))` makes a matrix with one row for each number.
+- `map` on a matrix goes through the single numbers, not the rows.
 - `map` with a function that returns a list gives a list of lists, **not a matrix**, although it prints like one. Get a row with `m[2]`, not `m[2, :]`. Where a real matrix is needed, use `matrixFromColumns` or `matrixFromRows`.
 - Filter with a condition: `v[v > 2]`. The index of the smallest element is `(1:count(v))[v == min(v)][1]`.
 - `b = a` doesn't copy a list: changing `b[1]` also changes `a`. Use `b = clone(a)`.

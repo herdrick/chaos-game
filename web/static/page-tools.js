@@ -1,7 +1,12 @@
 // The tools that let an LLM work the 3D page: read it, change the code, move the sliders, click the buttons, look at the plot.
 // They're used by the chat on the page (llm-chat.js), and by browsers that have an LLM of their own (WebMCP).
 
-const SKILLS_URL = 'https://raw.githubusercontent.com/herdrick/chaos-game/main/skills/';
+// The website doesn't include the skills, so they come from GitHub. A preview of a pull request on raw.githack.com uses its own.
+const SKILLS_URL = location.hostname === 'raw.githack.com'
+  ? new URL('../skills/', location.href).href
+  : 'https://raw.githubusercontent.com/herdrick/chaos-game/main/skills/';
+// What an LLM with the page's tools doesn't need to know. Leaving it out saves time and room, above all for local models.
+const UNNEEDED_SECTIONS = ["If you can't: what to give the user", 'Making a link', 'Checking code'];
 const PLOT_TIMEOUT_MS = 30000; // the LLM gets an answer after this long, even if points are still being plotted
 const IDLE_MS = 400; // longer than the delay between a slider's move and the new plot
 const MAX_WRITTEN_LENGTH = 3000;
@@ -20,13 +25,17 @@ const BUTTON_IDS = {
 const element = id => document.getElementById(id);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+function removeSections(skill) {
+  return skill.split(/^(?=## )/m).filter(section => !UNNEEDED_SECTIONS.some(title => section.startsWith(`## ${title}\n`))).join('');
+}
+
 let guide = null;
 // The two skills: how to write MathJS, and what this page adds to it
 export function getGuide() {
   guide ??= Promise.all(['mathjs', 'chaos-game-scripting'].map(async name => {
     const response = await fetch(`${SKILLS_URL}${name}/SKILL.md`);
     if (!response.ok) throw new Error(`Couldn't load the ${name} skill (${response.status}).`);
-    return response.text();
+    return removeSections(await response.text());
   })).then(skills => skills.join('\n\n')).catch(error => {
     guide = null; // so that the next call tries again
     throw error;
