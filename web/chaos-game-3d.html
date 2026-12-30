@@ -71,8 +71,7 @@ nextPoint = currentPoint + 1</pre>
   <div class="codeBlock">
     Go to midpoint, then rotate around z axis:
     <pre class="codeExample">
-nextTargetIndex = math.randomInt(1, targetPointsLength+1)
-nextTarget = targetPoints[nextTargetIndex, :]
+nextTarget = randomChoice(targetPoints)
 pointTowardTarget = currentPoint + (nextTarget - currentPoint) * howFar
 rotation = [[math.cos(math.pi/4), -math.sin(math.pi/4), 0], [math.sin(math.pi/4), math.cos(math.pi/4), 0], [0, 0, 1]]
 nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
@@ -104,6 +103,9 @@ nextPoint = math.multiply(pointTowardTarget, rotation)</pre>
       <strong>targetsCount</strong>&nbsp;&nbsp;&nbsp;Setting this variable in the initialization code controls the number of target vertices in <code>targetPoints</code>. Default targets are distributed evenly on the unit sphere. Example: <code>targetsCount = 6</code>.
     </li>
     <li>
+      <strong>randomChoice(list)</strong>&nbsp;&nbsp;&nbsp;Returns one item of a list, or one row of a matrix, picked at random. Example: <code>nextTarget = randomChoice(targetPoints)</code>.
+    </li>
+    <li>
       <strong>approximateEquidistantPointsOnSphere(count, dimensions)</strong>&nbsp;&nbsp;&nbsp;Returns a matrix of <code>count</code> points, one per row, spread as evenly as possible around a sphere of radius 1 (you'll probably want to scale that) centered on the origin. The spacing is exact for some counts, such as 4, 6, 8, and 12 in 3D, and approximate for most others. Example, for the initialization code: <code>targetPoints = approximateEquidistantPointsOnSphere(10, 3) * 500</code>.
     </li>
     <li>
@@ -128,7 +130,7 @@ howFar = createSlider("How far to go toward the target", -2, 1.4, 0.5)</span>
 possibleTargetIndices = math.range(1, targetPointsLength+1)
 possibleTargetIndices = possibleTargetIndices[possibleTargetIndices != previousTarget]
 
-nextTargetIndex = math.pickRandom(possibleTargetIndices)
+nextTargetIndex = randomChoice(possibleTargetIndices)
 nextTarget = targetPoints[nextTargetIndex, :]
 nextPoint = currentPoint + (nextTarget - currentPoint) * howFar
 
@@ -148,8 +150,7 @@ amplitude = createSlider("Amplitude", -3/2, 4, 1/2, {display: "inline"})
 bias = createSlider("Bias", -1, 7/4, 1/2, {display: "inline"})</span>
 
 # Put the rest of the code in the main pane
-<span class="exampleMainCode">nextTargetIndex = math.randomInt(1, targetPointsLength+1)
-nextTarget = targetPoints[nextTargetIndex, :]
+<span class="exampleMainCode">nextTarget = randomChoice(targetPoints)
 displacementFactors = math.matrix([math.sin(nextTarget[2] + phaseOffset) * amplitude + bias,   math.sin(nextTarget[1] + phaseOffset) * amplitude + bias, math.sin(nextTarget[3] + phaseOffset) * amplitude + bias])
 # Apply the factors to the displacement
 displacementToTarget = nextTarget - currentPoint
@@ -174,10 +175,7 @@ howFar = createSlider("How far to go toward the target", 0, 1.4, 0.5)  # a slide
 <label for="nextVertexAndPointMathJSCode">Code to calculate the next point (runs each iteration):</label>
 <textarea class="mathJSCode" id="nextVertexAndPointMathJSCode" rows="10">
 # pick a random target vertex
-nextTargetIndex = math.randomInt(1, targetPointsLength+1)
-
-# ... and retrieve its coordinates
-nextTarget = targetPoints[nextTargetIndex, :]
+nextTarget = randomChoice(targetPoints)
 
 # calculate the vector from currentPoint to nextTarget
 delta = nextTarget - currentPoint
@@ -192,7 +190,7 @@ nextPoint = currentPoint + scaledDelta
 <div id="errorMessage">
 </div>
 
-<script type="module" src="static/chaos-game-3d.js?v=5d8ef05"></script>
+<script type="module" src="static/chaos-game-3d.js?v=e9c2b4e"></script>
 <div><small><a href="https://github.com/herdrick/chaos-game/">source</a>&nbsp;&nbsp;&nbsp;<a href="chaos-game.html">2D version</a></small></div>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ded2ae934bc48fcb280531fe7b8e22f"}'></script>
 </body>

@@ -368,6 +368,13 @@ function generatePoints(debugMode, consumePoints) {
           return parseFloat(document.getElementById('alpha').value);
       }
   };
+  // Like Python's random.choice(): one row of a matrix, or one element of a list.
+  // (MathJS's pickRandom() picks a single number from a matrix.)
+  scope['randomChoice'] = function(list) {
+      const items = list.valueOf();
+      const item = items[Math.floor(Math.random() * items.length)];
+      return Array.isArray(item) ? math.matrix(math.clone(item)) : item; // a copy, so that changing it doesn't change the list
+  }
   scope['setTargetsCount'] = function(numVertices) {
       const verticesInput = document.getElementById('vertices');
       verticesInput.value = numVertices;
