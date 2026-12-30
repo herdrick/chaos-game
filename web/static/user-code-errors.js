@@ -71,7 +71,7 @@ export function showUserCodeError(container, error) {
   }
   add('div', error.message, 'error-explanation');
   if (error.values?.length) {
-    add('div', error.values.map(([name, value]) => `${name}: ${value}`).join('\n'), 'error-values');
+    add('div', error.values.map(([name, value]) => `${name} was: ${value}`).join('\n'), 'error-values');
   }
   for (const { source, firstLine, code } of new Set(error.calls)) {
     add('div', `Called from "${source}", line ${firstLine}:`);
