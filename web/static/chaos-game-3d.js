@@ -956,7 +956,10 @@ document.getElementById('shareBtn').addEventListener('click', async () => {
 document.getElementById('resetCameraBtn').addEventListener('click', () => {
   cameraTurnStart = null;
   controls._sphericalDelta.set(0, 0, 0); // stop coasting
+  setCameraMode(plotIs3D ? 'perspective' : 'orthographic');
   moveCamera(plotIs3D ? CAMERA_POSITION_3D : FLAT_CAMERA_POSITION, CAMERA_TARGET);
+  document.getElementById('scaffolding-toggle').checked = true;
+  toggleScaffolding(true);
 });
 
 document.getElementById('perspectiveCameraBtn').addEventListener('click', () => setCameraMode('perspective'));
