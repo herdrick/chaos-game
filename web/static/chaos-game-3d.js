@@ -5,6 +5,8 @@ import { OrbitControls } from '../lib/three/0.172.0/examples/jsm/controls/OrbitC
 import * as PointsOnNSphere from './points-on-n-sphere.js?v=d6db03bb';
 import { formatValue } from './mathjs-errors.js?v=e992cd6';
 import { WrongValueError, isUserCodeError, parseStatements, runUserCode, showUserCodeError } from './user-code-errors.js?v=527221d';
+import { createPageTools, offerToolsToBrowser } from './page-tools.js?v=0137ed0';
+import { initLLMChat } from './llm-chat.js?v=c8ba27e';
 // we can't import noUiSlider in this way. ChatGPT: "noUiSlider’s distribution has been stuck in UMD-only for years — it never added a proper ESM export"
 
 const math = create(all);
@@ -969,7 +971,34 @@ document.getElementById('scaffolding-toggle').addEventListener('change', (event)
   toggleScaffolding(event.target.checked);
 });
 
+// What an LLM can use to work the page. See page-tools.js.
+const pageTools = createPageTools({
+  sliderInstances,
+  // A slider's move starts the plot after a delay, during which regenerateTimeout is set
+  isPlotting: () => Boolean(generateAndDraw.regenerateTimeout) || document.getElementById('stopBtn').style.display !== 'none',
+  getWrittenText: () => writeToDOMDiv?.textContent ?? '',
+  turnCamera(degreesAround, degreesUp, distance) {
+    const around = THREE.MathUtils.degToRad(degreesAround);
+    const down = Math.max(THREE.MathUtils.degToRad(90 - degreesUp), 0.00001); // from the z axis. Not exactly 0, as in getTurnedCameraPosition().
+    cameraTurnStart = null;
+    controls._sphericalDelta.set(0, 0, 0); // stop coasting
+    cameraIsUsers = true;
+    moveCamera(new THREE.Vector3(Math.sin(down) * Math.sin(around), -Math.sin(down) * Math.cos(around), Math.cos(down)).multiplyScalar(distance), CAMERA_TARGET);
+  },
+  getPicture() {
+    renderer.render(scene, camera); // the canvas can only be read right after this
+    const { width, height } = renderer.domElement;
+    const picture = document.createElement('canvas');
+    picture.width = 800;
+    picture.height = Math.round(800 * height / width);
+    picture.getContext('2d').drawImage(renderer.domElement, 0, 0, picture.width, picture.height);
+    return picture.toDataURL('image/jpeg', 0.85);
+  }
+});
+
 // Initialize everything
+initLLMChat(pageTools, generateShareableLink); // this has to be before loadSharedCode()
+offerToolsToBrowser(pageTools);
 initThreeJS();
 addTryItLinks();
 loadSharedCode();

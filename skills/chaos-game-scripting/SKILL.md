@@ -17,7 +17,11 @@ The code is MathJS expression syntax, version 15. **It is not JavaScript.** Read
 
 This skill covers only what the page adds to MathJS.
 
-## What to give the user
+## If you can work the page yourself
+
+If you have the page's tools, like `change_code` and `move_sliders`, use them to do what the user asks. The next section doesn't apply then.
+
+## If you can't: what to give the user
 
 - Give the complete contents of both boxes, as two code blocks labeled with the names above. Don't give fragments to merge.
 - Tell them to paste each into its box and press "New point cloud".
@@ -47,6 +51,8 @@ You use these in the next point code:
 
 - `nextPoint` and `nextPointColor` are cleared after each point. To use the previous values, read `currentPoint` and `currentPointColor`.
 - For a few fixed colors, list them in the initialization code: `colors = ["red", "gold", "#3388ff"]`, then `nextPointColor = colors[target]`. For colors that are calculated for each point, use number lists.
+- For a 2D plot, points can also be complex numbers, like `nextPoint = currentPoint^2 + c`. Start with a complex `currentPoint`, like `complex(100, 100)`. `targetPoints` can't be complex.
+- The next point code can change `targetPoints`, and the change stays. To do something every 1000 points, count them: `n = 0` in the initialization code, then `n = n + 1` and `targetPoints = mod(n, 1000) == 0 ? targetPoints + [0, 0, 1] : targetPoints`.
 - Any other variable keeps its value from one point to the next. Give it its first value in the initialization code.
 - The view shows about -600 to 600 on each axis, centered on `[0, 0, 0]`, on a dark background. Scale and center the result to fill roughly -500 to 500.
 - For a 2D plot, use 2 coordinates everywhere: in `currentPoint`, `targetPoints` and `nextPoint`. The page then shows it flat. With more than 3 coordinates, only the first 3 are plotted.

@@ -325,3 +325,126 @@ label[for="initializationMathJSCode"] {
 .slider.slider-inline:last-of-type {
     margin-right: 0;
 }
+#llm-chat {
+  position: fixed;
+  right: 10px;
+  bottom: 10px;
+  width: 340px;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100vh - 20px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: white;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  font-size: 14px;
+  z-index: 1001;
+}
+
+#llm-chat[hidden], #llm-chat [hidden] {
+  display: none !important;
+}
+
+.llm-header {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.llm-title {
+  margin-right: auto;
+  font-weight: bold;
+}
+
+.llm-model {
+  flex: 1;
+  color: #666;
+  font-size: 11px;
+}
+
+.llm-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.llm-log > div {
+  white-space: pre-wrap;
+}
+
+.llm-question {
+  align-self: flex-end;
+  padding: 6px 9px;
+  background: #e3edfd;
+  border-radius: 6px;
+}
+
+.llm-action, .llm-working {
+  color: #666;
+  font-size: 12px;
+}
+
+.llm-working {
+  overflow-wrap: anywhere;
+}
+
+.llm-error {
+  color: red;
+}
+
+.llm-sign-in p {
+  margin: 0 0 8px;
+}
+
+.llm-sign-in .llm-own-plan {
+  margin: 8px 0 0;
+  color: #666;
+  font-size: 12px;
+}
+
+#llm-chat .llm-send-form {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+#llm-chat textarea {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  resize: vertical;
+}
+
+.llm-local-models {
+  flex: 1;
+  min-width: 0;
+}
+
+.llm-address-row {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.llm-address {
+  flex: 1;
+  min-width: 0;
+}
+
+.llm-help {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  color: #666;
+  font-size: 12px;
+}
+
+#llm-buttons {
+  margin-bottom: 14px;
+}
