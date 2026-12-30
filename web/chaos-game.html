@@ -48,8 +48,7 @@ nextPoint = currentPoint + 1</pre>
   <div class="codeBlock">
     With rotation:
     <pre class="codeExample">
-nextTargetIndex = math.randomInt(1, targetPointsLength+1)
-nextTarget = targetPoints[nextTargetIndex, :]
+nextTarget = randomChoice(targetPoints)
 midpoint = (currentPoint + nextTarget) / 2
 rotation = [[math.cos(math.pi/4), -math.sin(math.pi/4)], [math.sin(math.pi/4), math.cos(math.pi/4)]]
 nextPoint = math.multiply(midpoint, rotation)</pre>
@@ -63,6 +62,9 @@ nextPoint = math.multiply(midpoint, rotation)</pre>
   <ul>
     <li>
       <strong>write() function</strong> Write text to the page. Example: <code>write("currentPoint:", currentPoint)</code>
+    </li>
+    <li>
+      <strong>randomChoice() function</strong> Returns one item of a list, or one row of a matrix, picked at random. Example: <code>nextTarget = randomChoice(targetPoints)</code>.
     </li>
     <li>
       <strong>nextPointColor</strong> If you set the variable <code>nextPointColor</code> to "red" or "rgb(255, 0, 0)" or [255, 0, 0] the next point will be plotted in red instead of black. Example: <code>nextPointColor = [111, 200, 15]</code>.
@@ -97,7 +99,7 @@ A = matrix([[.5,  .5], [-.5, .5]])
 B = matrix([[.5, -.5], [ .5, .5]])
 point1 = multiply(A, currentPoint)
 point2 = multiply(B, currentPoint) - matrix([.5, .5])
-nextPoint = randomInt() ? point1 : point2</pre>
+nextPoint = randomChoice([point1, point2])</pre>
   </div>
   <div class="codeBlock">
     Advanced example - Avoid previous target:
@@ -110,7 +112,7 @@ slider = createSlider("how far to go toward the target", -2, 1.4, 0.5)
 # Get all possible indices except the target we used in the last iteration
 possibleTargetIndices = math.range(1, targetPointsLength+1)
 possibleTargetIndices = possibleTargetIndices[possibleTargetIndices != previous_target]
-nextTargetIndex = math.pickRandom(possibleTargetIndices)
+nextTargetIndex = randomChoice(possibleTargetIndices)
 nextTarget = targetPoints[nextTargetIndex, :]
 nextPoint = currentPoint + (nextTarget - currentPoint) * slider
 # Store current target for next iteration
@@ -128,8 +130,7 @@ amplitude = createSlider("Amplitude", -3/2, 4, 1/3)
 bias = createSlider("Bias", -1, 7/4, 1/2)
 
 # Put the rest of the code in the main pane
-nextTargetIndex = math.randomInt(1, targetPointsLength+1)
-nextTarget = targetPoints[nextTargetIndex, :]
+nextTarget = randomChoice(targetPoints)
 displacement_factors = math.matrix([math.sin(nextTarget[2] + phase_offset) * amplitude + bias, math.sin(nextTarget[1] + phase_offset) * amplitude + bias])
 # Apply the factors to the displacement
 displacement_to_target = nextTarget - currentPoint
@@ -151,10 +152,7 @@ currentPoint = [100, 100]  # arbitrary starting point
 <label for="nextVertexAndPointMathJSCode">Code to calculate the next point (runs each iteration):</label>
 <textarea class="mathJSCode" id="nextVertexAndPointMathJSCode" rows="10">
 # pick a random target vertex
-nextTargetIndex = math.randomInt(1, targetPointsLength+1)
-
-# ... and retrieve its coordinates
-nextTarget = targetPoints[nextTargetIndex, :]
+nextTarget = randomChoice(targetPoints)
 
 # calculate the vector from currentPoint to nextTarget
 delta = nextTarget - currentPoint
@@ -190,7 +188,7 @@ nextPoint = currentPoint + scaledDelta
 <div id="sliders"></div>
 <div id="progress-indicator"></div>
 <canvas id="myCanvas" width="1000" height="1000" aria-label="Chaos game visualization canvas" title="Chaos game visualization"></canvas>
-<script type="module" src="static/chaos-game.js?v=b376dc7"></script>
+<script type="module" src="static/chaos-game.js?v=3c048af"></script>
 <div><small><a href="https://github.com/herdrick/chaos-game/">source</a>&nbsp;&nbsp;&nbsp;<a href="chaos-game-3d.html">3D version</a></small></div>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ded2ae934bc48fcb280531fe7b8e22f"}'></script>
 </body>
