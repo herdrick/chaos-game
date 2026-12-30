@@ -48,11 +48,13 @@ function getRandomVisiblePoint() {
     return math.matrix([x, y, z]);
 }
 
-// Where the camera is when it has made this fraction of the turn from the flat view (0) to the 3D view (1)
+// Where the camera is when it has made this fraction of the turn from the flat view (0) to the 3D view (1).
+// The 3D view is the usual one in math books: z (blue) up, y (green) right, and x (orange) toward the viewer, down and to the left.
+// It's close to straight along the x axis, because y and z look less perpendicular the further the camera is from there.
 function getTurnedCameraPosition(fraction) {
   const distance = 860;
-  const tilt = Math.max(0.7 * fraction, 0.00001); // away from the z axis. Never exactly 0, so that x points right and y points up in the flat view.
-  const spin = 0.4 * fraction; // around the z axis
+  const tilt = Math.max(THREE.MathUtils.degToRad(80) * fraction, 0.00001); // away from the z axis. Never exactly 0, so that x points right and y points up in the flat view.
+  const spin = THREE.MathUtils.degToRad(102) * fraction; // around the z axis
   return new THREE.Vector3(Math.sin(tilt) * Math.sin(spin), -Math.sin(tilt) * Math.cos(spin), Math.cos(tilt)).multiplyScalar(distance);
 }
 
