@@ -33,7 +33,7 @@
   <summary>Customize the "next point" code</summary>
 
 <div id="codeExplanation">
-Write your own code to calculate where the next point should be, by setting the <code>nextPoint</code> variable. <code>nextPoint</code> must be a vector, specifically a MathJS Matrix object like: <code>[100, 200]</code>, or a complex number like <code>complex(100, 200)</code>. The default code simply picks one of the targets at random and moves the current point halfway there, but you can change that using <a href="https://mathjs.org/docs/reference/functions.html#arithmetic-functions">functions</a>, <a href="https://mathjs.org/docs/expressions/syntax.html#operators">operators</a>, and whatever else you can find in <a href="https://mathjs.org/docs/">MathJS</a>. You can use the coordinates of the current point, <code>currentPoint</code> (a vector), and the coordinates of each target, <code>targetPoints</code>, (a matrix).<br/>
+Write your own code to calculate where the next point should be, by setting the <code>nextPoint</code> variable. <code>nextPoint</code> must be a vector, specifically a MathJS Matrix object like: <code>[100, 200]</code>, or a complex number like <code>complex(100, 200)</code>. To calculate with <code>currentPoint</code> as a complex number, also start it as one in the initialization code, ex. <code>currentPoint = complex(100, 100)</code>. The default code simply picks one of the targets at random and moves the current point halfway there, but you can change that using <a href="https://mathjs.org/docs/reference/functions.html#arithmetic-functions">functions</a>, <a href="https://mathjs.org/docs/expressions/syntax.html#operators">operators</a>, and whatever else you can find in <a href="https://mathjs.org/docs/">MathJS</a>. You can use the coordinates of the current point, <code>currentPoint</code> (a vector), and the coordinates of each target, <code>targetPoints</code>, (a matrix).<br/>
 
 <details class="examples-docs">
 <summary>Show examples</summary>
@@ -190,7 +190,7 @@ nextPoint = currentPoint + scaledDelta
 <div id="sliders"></div>
 <div id="progress-indicator"></div>
 <canvas id="myCanvas" width="1000" height="1000" aria-label="Chaos game visualization canvas" title="Chaos game visualization"></canvas>
-<script type="module" src="static/chaos-game.js?v=fae0015"></script>
+<script type="module" src="static/chaos-game.js?v=b376dc7"></script>
 <div><small><a href="https://github.com/herdrick/chaos-game/">source</a>&nbsp;&nbsp;&nbsp;<a href="chaos-game-3d.html">3D version</a></small></div>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ded2ae934bc48fcb280531fe7b8e22f"}'></script>
 </body>

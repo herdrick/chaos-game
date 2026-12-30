@@ -56,7 +56,7 @@
   <summary>Customize the "next point" code</summary>
 
 <div id="codeExplanation">
-Write your own code to calculate where the next point should be, by setting the <code>nextPoint</code> variable to vector, ex. <code>nextPoint = [100, 200, 300]</code>. The default code simply picks one of the targets at random and moves the current point halfway there, but you can change that using <a href="https://mathjs.org/docs/reference/functions.html#arithmetic-functions">functions</a>, <a href="https://mathjs.org/docs/expressions/syntax.html#operators">operators</a>, and whatever else you can find in <a href="https://mathjs.org/docs/">MathJS</a>. You can use the coordinates of the current point, <code>currentPoint</code>, and the coordinates of each target, <code>targetPoints</code>. Both are matrices.<br/><br/>
+Write your own code to calculate where the next point should be, by setting the <code>nextPoint</code> variable to a vector, ex. <code>nextPoint = [100, 200, 300]</code>, or, for a 2D plot, a complex number, ex. <code>nextPoint = complex(100, 200)</code>. To calculate with <code>currentPoint</code> as a complex number, also start it as one in the initialization code, ex. <code>currentPoint = complex(100, 100)</code>. The default code simply picks one of the targets at random and moves the current point halfway there, but you can change that using <a href="https://mathjs.org/docs/reference/functions.html#arithmetic-functions">functions</a>, <a href="https://mathjs.org/docs/expressions/syntax.html#operators">operators</a>, and whatever else you can find in <a href="https://mathjs.org/docs/">MathJS</a>. You can use the coordinates of the current point, <code>currentPoint</code>, and the coordinates of each target, <code>targetPoints</code>. Both are matrices, unless you use complex numbers for the points.<br/><br/>
 In the default initialization code you will see uses of the <code>createSlider()</code> function. This creates a slider that controls a number. This function should usually be used in the initialization code. Example: <code>t = createSlider("some number", -1, 4, 2)</code> will create a slider ranging over -1 to 4 and starting at 2. Then ex. <code>nextPoint = currentPoint + t</code> in your code gives your end user 'live' control over the scalar value, <code>t</code>.<br/><br/>
 <details class="examples-docs">
 <summary>Examples</summary>
@@ -192,7 +192,7 @@ nextPoint = currentPoint + scaledDelta
 <div id="errorMessage">
 </div>
 
-<script type="module" src="static/chaos-game-3d.js?v=09f1fa9"></script>
+<script type="module" src="static/chaos-game-3d.js?v=034f3d5"></script>
 <div><small><a href="https://github.com/herdrick/chaos-game/">source</a>&nbsp;&nbsp;&nbsp;<a href="chaos-game.html">2D version</a></small></div>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ded2ae934bc48fcb280531fe7b8e22f"}'></script>
 </body>
