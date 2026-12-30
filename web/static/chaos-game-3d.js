@@ -19,16 +19,16 @@ let targets = [];
 
 // The page starts with a flat view: from straight above, by the orthographic camera. If the first plot has 3D points, the view turns to show that.
 // After that, only the user moves or switches the camera.
+// tilt is away from the z axis, and spin is around it.
 const CAMERA_TARGET = new THREE.Vector3(0, 0, 0);
+const FLAT_VIEW = { tilt: 0.00001, spin: 0, distance: 860, target: CAMERA_TARGET }; // The tilt isn't 0, so that x points right and y points up.
+// The usual view in math books: z (blue) up, y (green) right, and x (orange) toward the viewer, down and to the left.
+// It's close to straight along the x axis, because y and z look less perpendicular the further the camera is from there.
+const VIEW_3D = { tilt: THREE.MathUtils.degToRad(80), spin: THREE.MathUtils.degToRad(102), distance: 860, target: CAMERA_TARGET };
 const CAMERA_TURN_MS = 2000; // as planned, but the turn is released before its end and coasts to a stop
-const CAMERA_TURN_TILT = THREE.MathUtils.degToRad(80); // away from the z axis
-const CAMERA_TURN_SPIN = THREE.MathUtils.degToRad(102); // around the z axis
-const FLAT_CAMERA_POSITION = getTurnedCameraPosition(0);
-const CAMERA_POSITION_3D = getTurnedCameraPosition(1);
 let plotIs3D = false;
 let cameraIsUsers = false; // true once the first plot is done, a share link set the camera, or the user moved it
-let cameraTurnStart = null; // the time when the turn started, or null if the camera isn't turning
-let cameraTurnFraction = 0; // how much of the turn is done
+let cameraTurn = null; // the turn that the camera is making, if any
 let axesHelper = null;
 
 // MathJS system variables (from 2D version)
@@ -51,14 +51,8 @@ function getRandomVisiblePoint() {
     return math.matrix([x, y, z]);
 }
 
-// Where the camera is when it has made this fraction of the turn from the flat view (0) to the 3D view (1).
-// The 3D view is the usual one in math books: z (blue) up, y (green) right, and x (orange) toward the viewer, down and to the left.
-// It's close to straight along the x axis, because y and z look less perpendicular the further the camera is from there.
-function getTurnedCameraPosition(fraction) {
-  const distance = 860;
-  const tilt = Math.max(CAMERA_TURN_TILT * fraction, 0.00001); // Never exactly 0, so that x points right and y points up in the flat view.
-  const spin = CAMERA_TURN_SPIN * fraction;
-  return new THREE.Vector3(Math.sin(tilt) * Math.sin(spin), -Math.sin(tilt) * Math.cos(spin), Math.cos(tilt)).multiplyScalar(distance);
+function getCameraPosition({ tilt, spin, distance, target }) {
+  return new THREE.Vector3(Math.sin(tilt) * Math.sin(spin), -Math.sin(tilt) * Math.cos(spin), Math.cos(tilt)).multiplyScalar(distance).add(target);
 }
 
 // Initialize Three.js scene
@@ -76,7 +70,7 @@ function initThreeJS() {
   perspectiveCamera.up.set(0, 0, 1);
   orthographicCamera.up.set(0, 0, 1);
   camera = orthographicCamera;
-  camera.position.copy(FLAT_CAMERA_POSITION);
+  camera.position.copy(getCameraPosition(FLAT_VIEW));
 
   // Renderer setup
   renderer = new THREE.WebGLRenderer({
@@ -97,7 +91,7 @@ function initThreeJS() {
 
   controls.target.copy(CAMERA_TARGET);
   controls.addEventListener('start', () => { // the user took over
-    cameraTurnStart = null;
+    cameraTurn = null;
     cameraIsUsers = true;
   });
 
@@ -161,28 +155,32 @@ function setCameraMode(mode) {
 // Call this when a plot is done
 function updateViewForPlot(is3D) {
   plotIs3D = is3D;
-  if (is3D && !cameraIsUsers) {
-    setCameraMode('perspective');
-    cameraTurnStart = performance.now();
-    cameraTurnFraction = 0;
-  }
+  if (is3D && !cameraIsUsers) startCameraTurn();
   cameraIsUsers = true;
 }
 
-// Turns the camera until the damping of OrbitControls, the same that slows down the view after the user drags it, can take over at the same speed.
-// From then on the view coasts to a stop. Damping covers dampingFactor of the remaining angle in each frame, so it stops exactly at the 3D view.
+// Turns the camera from where it is to the starting view for this kind of plot
+function startCameraTurn() {
+  setCameraMode(plotIs3D ? 'perspective' : 'orthographic');
+  const to = plotIs3D ? VIEW_3D : FLAT_VIEW;
+  const from = { tilt: controls.getPolarAngle(), spin: controls.getAzimuthalAngle(), distance: controls.getDistance(), target: controls.target.clone() };
+  from.spin += 2 * Math.PI * Math.round((to.spin - from.spin) / (2 * Math.PI)); // go the short way around
+  cameraTurn = { from, to, startTime: performance.now(), fraction: 0 };
+}
+
+// Follows the planned turn until coasting is slower. Coasting is like the damping of OrbitControls after the user drags the view:
+// each frame covers dampingFactor of what remains.
 function turnCamera() {
-  const progress = Math.min((performance.now() - cameraTurnStart) / CAMERA_TURN_MS, 1);
-  const fraction = THREE.MathUtils.smoothstep(progress, 0, 1);
-  const remaining = 1 - cameraTurnFraction;
-  if (fraction - cameraTurnFraction >= remaining * controls.dampingFactor) {
-    controls._sphericalDelta.theta = CAMERA_TURN_SPIN * remaining;
-    controls._sphericalDelta.phi = CAMERA_TURN_TILT * remaining;
-    cameraTurnStart = null;
-    return;
-  }
-  cameraTurnFraction = fraction;
-  camera.position.copy(getTurnedCameraPosition(fraction));
+  const { from, to, startTime } = cameraTurn;
+  const planned = THREE.MathUtils.smoothstep(performance.now() - startTime, 0, CAMERA_TURN_MS);
+  const coasting = THREE.MathUtils.lerp(cameraTurn.fraction, 1, controls.dampingFactor);
+  let fraction = Math.min(planned, coasting);
+  if (fraction > 0.99999) fraction = 1;
+  const between = key => THREE.MathUtils.lerp(from[key], to[key], fraction);
+  const target = from.target.clone().lerp(to.target, fraction);
+  moveCamera(getCameraPosition({ tilt: between('tilt'), spin: between('spin'), distance: between('distance'), target }), target);
+  cameraTurn.fraction = fraction;
+  if (fraction === 1) cameraTurn = null;
 }
 
 function toggleScaffolding(visible) {
@@ -195,7 +193,7 @@ function toggleScaffolding(visible) {
 
 function animate() {
   requestAnimationFrame(animate);
-  if (cameraTurnStart !== null) turnCamera();
+  if (cameraTurn) turnCamera();
   controls.update();
   renderer.render(scene, camera);
 }
@@ -954,10 +952,7 @@ document.getElementById('shareBtn').addEventListener('click', async () => {
 });
 
 document.getElementById('resetCameraBtn').addEventListener('click', () => {
-  cameraTurnStart = null;
-  controls._sphericalDelta.set(0, 0, 0); // stop coasting
-  setCameraMode(plotIs3D ? 'perspective' : 'orthographic');
-  moveCamera(plotIs3D ? CAMERA_POSITION_3D : FLAT_CAMERA_POSITION, CAMERA_TARGET);
+  startCameraTurn();
   document.getElementById('scaffolding-toggle').checked = true;
   toggleScaffolding(true);
 });
