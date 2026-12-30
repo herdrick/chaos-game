@@ -132,9 +132,9 @@ export function createPageTools(page) {
     },
     {
       name: 'turn_camera',
-      description: 'Look at the plot from another side. The camera always looks at the center, [0, 0, 0].',
+      description: 'Look at the plot from another side. The camera always looks at the center, [0, 0, 0]. The view that the page starts with is 102 degrees around and 10 up for a 3D plot, and 0 around and 90 up for a 2D plot.',
       parameters: {
-        degreesAround: { type: 'number', description: 'Around the z axis. At 0, x points right.' },
+        degreesAround: { type: 'number', description: 'Around the z axis. At 0, x points right. At 90, y points right.' },
         degreesUp: { type: 'number', description: 'Above the xy plane: 90 looks straight down, 0 looks from the side, and -90 looks straight up.' },
         distance: { type: 'number', description: 'From the center. 860 shows about -600 to 600 on each axis, and smaller is closer.' }
       },

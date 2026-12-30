@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Play around with the 3D chaos game</title>
-  <link rel="stylesheet" href="static/chaos-game.css?v=7236026">
+  <link rel="stylesheet" href="static/chaos-game.css?v=a17e8ac">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@14.6.3/distribute/nouislider.min.css">
   <script src="https://cdn.jsdelivr.net/npm/nouislider@14.6.3/distribute/nouislider.min.js"></script>
 </head>
@@ -22,16 +22,13 @@
     <button id="shareBtn" aria-label="Share current configuration" title="Share current configuration">Share</button>
     <button id="resetSlidersBtn" style="display: none;" aria-label="Reset sliders to default values" title="Reset sliders to default values">Reset sliders ⟲</button>
   </span>
-  <span>
-    <button id="askClaudeBtn" title="Let Claude change the code and the sliders for you">Ask Claude</button>
-    <button id="askChatGPTBtn" title="Let ChatGPT change the code and the sliders for you">Ask ChatGPT</button>
-  </span>
 </div>
 
 <div id="llm-chat" hidden>
   <div class="llm-header">
     <span class="llm-title"></span>
     <span class="llm-model"></span>
+    <select class="llm-local-models" aria-label="Model"></select>
     <button class="llm-sign-out">Sign out</button>
     <button class="llm-close" aria-label="Close" title="Close">✕</button>
   </div>
@@ -42,7 +39,19 @@
     <button class="llm-sign-in-button">Sign in with OpenRouter</button>
     <p class="llm-own-plan"></p>
   </div>
-  <form>
+  <form class="llm-connect">
+    <label>Address of LM Studio, Ollama or similar on your computer:
+      <span class="llm-address-row"><input class="llm-address"> <button class="llm-connect-button">Connect</button></span>
+    </label>
+    <div class="llm-error llm-connect-error"></div>
+    <ul class="llm-help">
+      <li><b>LM Studio</b>: start the server and turn on "Enable CORS" in its server settings. While that is on, other websites can reach the server too.</li>
+      <li><b>Ollama</b>: the address is http://localhost:11434. Set <code>OLLAMA_ORIGINS</code> to this website's address, and restart Ollama.</li>
+      <li>The model has to support tool use. Set its context length to 16,000 tokens or more.</li>
+      <li>If the browser asks whether this page may reach your computer or local network, allow it. Safari may not be able to do this at all.</li>
+    </ul>
+  </form>
+  <form class="llm-send-form">
     <textarea rows="3"></textarea>
     <button class="llm-send">Send</button>
     <button type="button" class="llm-stop">Stop</button>
@@ -58,7 +67,7 @@
         <input type="checkbox" id="scaffolding-toggle" checked>
         Show scaffolding
       </label>
-      <button id="resetCameraBtn" aria-label="Reset camera" title="Reset camera">&#x21ba;</button>
+      <button id="resetCameraBtn" aria-label="Reset view" title="Reset view">&#x21ba;</button>
       <button id="perspectiveCameraBtn" class="camera-mode-btn" aria-label="Perspective camera" title="Perspective camera">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
           <polygon points="3,2 13,2 15.5,14 0.5,14"/>
@@ -186,6 +195,11 @@ nextPoint = currentPoint + math.dotMultiply(displacementToTarget, displacementFa
 </div>
 </details>
 <br/>
+<div id="llm-buttons">
+  <button id="askClaudeBtn" title="Let Claude change the code and the sliders for you">Ask Claude</button>
+  <button id="askChatGPTBtn" title="Let ChatGPT change the code and the sliders for you">Ask ChatGPT</button>
+  <button id="askLocalModelBtn" title="Let a model on your own computer change the code and the sliders for you, with LM Studio or Ollama">Ask local model</button>
+</div>
 <label for="initializationMathJSCode">Initialization code (runs once before first iteration):</label>
 <textarea class="mathJSCode" id="initializationMathJSCode" rows="4">
 currentPoint = [100, 100, 100]  # arbitrary starting point
@@ -217,7 +231,7 @@ nextPoint = currentPoint + scaledDelta
 <div id="errorMessage">
 </div>
 
-<script type="module" src="static/chaos-game-3d.js?v=ea1013f"></script>
+<script type="module" src="static/chaos-game-3d.js?v=7a55b26"></script>
 <div><small><a href="https://github.com/herdrick/chaos-game/">source</a>&nbsp;&nbsp;&nbsp;<a href="chaos-game.html">2D version</a></small></div>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ded2ae934bc48fcb280531fe7b8e22f"}'></script>
 </body>

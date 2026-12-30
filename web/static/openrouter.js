@@ -1,5 +1,6 @@
 // Signing in to OpenRouter, and calling LLMs through it. The visitor pays, from their own OpenRouter credit, so there is no backend and no key of ours.
 // https://openrouter.ai/docs/guides/overview/auth/oauth
+import { requestCompletion } from './chat-completions.js?v=47a45e5';
 
 const KEY = 'openRouterKey';
 const SIGN_IN = 'openRouterSignIn';
@@ -57,35 +58,32 @@ async function getKey(code, verifier) {
   sessionStorage.setItem(KEY, key);
 }
 
-// Returns { model, message }: the model that answered, and its message
-export async function complete({ model, messages, tools, signal }) {
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    signal,
-    headers: {
-      'Authorization': `Bearer ${sessionStorage.getItem(KEY)}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': location.origin + location.pathname,
-      'X-Title': 'Interactive Chaos Game'
-    },
-    body: JSON.stringify({
+export async function complete({ model, ...request }) {
+  try {
+    return await requestCompletion('https://openrouter.ai/api/v1', {
       model,
-      messages,
-      tools: tools.map(({ name, description, inputSchema }) => ({ type: 'function', function: { name, description, parameters: inputSchema } })),
-      max_tokens: 16000, // without this, OpenRouter refuses if the visitor's credit doesn't cover the longest answer the model could give
-      ...(model.includes('anthropic/') && { cache_control: { type: 'ephemeral' } }) // the others do this by themselves
-    })
-  });
-  const body = await response.json().catch(() => ({}));
-  const choice = body.choices?.[0];
-  const error = body.error ?? choice?.error;
-  if (response.status === 401) {
-    signOut();
-    throw new Error('OpenRouter no longer accepts this sign-in. Please sign in again.');
+      ...request,
+      fetchOptions: {
+        headers: {
+          'Authorization': `Bearer ${sessionStorage.getItem(KEY)}`,
+          'HTTP-Referer': location.origin + location.pathname,
+          'X-Title': 'Interactive Chaos Game'
+        }
+      },
+      extra: {
+        max_tokens: 16000, // without this, OpenRouter refuses if the visitor's credit doesn't cover the longest answer the model could give
+        ...(model.includes('anthropic/') && { cache_control: { type: 'ephemeral' } }) // the others do this by themselves
+      }
+    });
+  } catch (error) {
+    if (error.status === 401) {
+      signOut();
+      throw new Error('OpenRouter no longer accepts this sign-in. Please sign in again.');
+    }
+    if (error.status === 402) {
+      throw new Error(`Your OpenRouter account doesn't have enough credit. You can add some at https://openrouter.ai/settings/credits (${error.message})`);
+    }
+    if (error.status) throw new Error(`OpenRouter: ${error.message}`);
+    throw error;
   }
-  if (response.status === 402) {
-    throw new Error(`Your OpenRouter account doesn't have enough credit. You can add some at https://openrouter.ai/settings/credits (${error?.message ?? 402})`);
-  }
-  if (!response.ok || error || !choice) throw new Error(`OpenRouter: ${error?.message ?? response.status}`);
-  return { model: body.model, message: choice.message };
 }
