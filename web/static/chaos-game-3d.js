@@ -475,6 +475,14 @@ function generatePoints(consumePoints) {
     }
   };
 
+  // Like Python's random.choice(): one row of a matrix, or one element of a list.
+  // (MathJS's pickRandom() picks a single number from a matrix.)
+  scope['randomChoice'] = function(list) {
+    const items = list.valueOf();
+    const item = items[Math.floor(Math.random() * items.length)];
+    return Array.isArray(item) ? math.matrix(math.clone(item)) : item; // a copy, so that changing it doesn't change the list
+  }
+
   scope['approximateEquidistantPointsOnSphere'] = function(count, dimensions) {
     const equidistantPoints = PointsOnNSphere.getEquidistantPointsOnNSphere(dimensions, count);
     return math.matrix(equidistantPoints);

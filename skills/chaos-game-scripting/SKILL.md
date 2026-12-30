@@ -54,8 +54,9 @@ You use these in the next point code:
 Functions that the page adds:
 
 - `createSlider(label, min, max, start, {step: 0.01, display: "inline"})` returns the slider's number. Use it in the initialization code. The last argument is optional, and the step is 0.01 without it. Every slider needs its own label. Set `step: 1` for whole numbers.
+- `randomChoice(list)` returns one item of a list, or one row of a matrix, picked at random: `nextTarget = randomChoice(targetPoints)`. When you also need to know which one it is, pick the index: `target = randomChoice(1:targetPointsLength)`, then `targetPoints[target, :]`.
 - `approximateEquidistantPointsOnSphere(count, dimensions)` returns `count` points spread around a sphere of radius 1, one per row. Multiply it to scale it. In 2 dimensions it gives a regular polygon. In 3, the counts 4, 6, 8, 12 and 20 give the regular solids.
-- `math` is the MathJS library itself. The page's own examples call functions through it, like `math.randomInt()`, but in new code leave out `math.`: some functions count from 0 with it.
+- `math` is the MathJS library itself. The page's own examples call functions through it, like `math.cos()`, but in new code leave out `math.`: some functions count from 0 with it.
 - `write("label:", value)` prints text on the page, for debugging. Take it out when you are done, since it runs for every point.
 
 ## Speed
