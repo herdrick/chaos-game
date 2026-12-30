@@ -19,13 +19,16 @@ let targets = [];
 
 // The page starts with a flat view: from straight above, by the orthographic camera. If the first plot has 3D points, the view turns to show that.
 // After that, only the user moves or switches the camera.
+const CAMERA_TARGET = new THREE.Vector3(0, 0, 0);
+const CAMERA_TURN_MS = 2000; // as planned, but the turn is released before its end and coasts to a stop
+const CAMERA_TURN_TILT = THREE.MathUtils.degToRad(80); // away from the z axis
+const CAMERA_TURN_SPIN = THREE.MathUtils.degToRad(102); // around the z axis
 const FLAT_CAMERA_POSITION = getTurnedCameraPosition(0);
 const CAMERA_POSITION_3D = getTurnedCameraPosition(1);
-const CAMERA_TARGET = new THREE.Vector3(0, 0, 0);
-const CAMERA_TURN_MS = 2000;
 let plotIs3D = false;
 let cameraIsUsers = false; // true once the first plot is done, a share link set the camera, or the user moved it
 let cameraTurnStart = null; // the time when the turn started, or null if the camera isn't turning
+let cameraTurnFraction = 0; // how much of the turn is done
 let axesHelper = null;
 
 // MathJS system variables (from 2D version)
@@ -48,11 +51,13 @@ function getRandomVisiblePoint() {
     return math.matrix([x, y, z]);
 }
 
-// Where the camera is when it has made this fraction of the turn from the flat view (0) to the 3D view (1)
+// Where the camera is when it has made this fraction of the turn from the flat view (0) to the 3D view (1).
+// The 3D view is the usual one in math books: z (blue) up, y (green) right, and x (orange) toward the viewer, down and to the left.
+// It's close to straight along the x axis, because y and z look less perpendicular the further the camera is from there.
 function getTurnedCameraPosition(fraction) {
   const distance = 860;
-  const tilt = Math.max(0.7 * fraction, 0.00001); // away from the z axis. Never exactly 0, so that x points right and y points up in the flat view.
-  const spin = 0.4 * fraction; // around the z axis
+  const tilt = Math.max(CAMERA_TURN_TILT * fraction, 0.00001); // Never exactly 0, so that x points right and y points up in the flat view.
+  const spin = CAMERA_TURN_SPIN * fraction;
   return new THREE.Vector3(Math.sin(tilt) * Math.sin(spin), -Math.sin(tilt) * Math.cos(spin), Math.cos(tilt)).multiplyScalar(distance);
 }
 
@@ -159,15 +164,25 @@ function updateViewForPlot(is3D) {
   if (is3D && !cameraIsUsers) {
     setCameraMode('perspective');
     cameraTurnStart = performance.now();
+    cameraTurnFraction = 0;
   }
   cameraIsUsers = true;
 }
 
+// Turns the camera until the damping of OrbitControls, the same that slows down the view after the user drags it, can take over at the same speed.
+// From then on the view coasts to a stop. Damping covers dampingFactor of the remaining angle in each frame, so it stops exactly at the 3D view.
 function turnCamera() {
   const progress = Math.min((performance.now() - cameraTurnStart) / CAMERA_TURN_MS, 1);
-  const angle = THREE.MathUtils.smoothstep(progress, 0, 1);
-  camera.position.copy(getTurnedCameraPosition(angle));
-  if (progress === 1) cameraTurnStart = null;
+  const fraction = THREE.MathUtils.smoothstep(progress, 0, 1);
+  const remaining = 1 - cameraTurnFraction;
+  if (fraction - cameraTurnFraction >= remaining * controls.dampingFactor) {
+    controls._sphericalDelta.theta = CAMERA_TURN_SPIN * remaining;
+    controls._sphericalDelta.phi = CAMERA_TURN_TILT * remaining;
+    cameraTurnStart = null;
+    return;
+  }
+  cameraTurnFraction = fraction;
+  camera.position.copy(getTurnedCameraPosition(fraction));
 }
 
 function toggleScaffolding(visible) {
@@ -940,7 +955,11 @@ document.getElementById('shareBtn').addEventListener('click', async () => {
 
 document.getElementById('resetCameraBtn').addEventListener('click', () => {
   cameraTurnStart = null;
+  controls._sphericalDelta.set(0, 0, 0); // stop coasting
+  setCameraMode(plotIs3D ? 'perspective' : 'orthographic');
   moveCamera(plotIs3D ? CAMERA_POSITION_3D : FLAT_CAMERA_POSITION, CAMERA_TARGET);
+  document.getElementById('scaffolding-toggle').checked = true;
+  toggleScaffolding(true);
 });
 
 document.getElementById('perspectiveCameraBtn').addEventListener('click', () => setCameraMode('perspective'));
